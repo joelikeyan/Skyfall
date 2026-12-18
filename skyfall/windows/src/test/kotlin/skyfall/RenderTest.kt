@@ -9,6 +9,15 @@ import org.junit.Test
 
 class RenderTest {
     @Test
+    fun smallIconUsesThePixelArtworkOnlyAt16px() {
+        val tiny = skyfallLogo.getResolutionVariant(16.0, 16.0) as BufferedImage
+        val source = ImageIO.read(checkNotNull(javaClass.getResource("/skyfall-16.png")))
+        check(tiny.width == 16 && tiny.height == 16)
+        for (y in 0 until 16) for (x in 0 until 16) check(tiny.getRGB(x, y) == source.getRGB(x, y))
+        check(skyfallLogo.getResolutionVariant(17.0, 17.0).getWidth(null) == 20)
+    }
+
+    @Test
     fun drawOfflineAndApprovalStates() {
         SwingUtilities.invokeAndWait {
             val controls = Controls(Options())

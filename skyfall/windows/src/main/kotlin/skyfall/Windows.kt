@@ -87,14 +87,16 @@ internal class CanvasInk : JComponent() {
 }
 
 internal val skyfallLogo by lazy {
+    // The stacked lettering is drawn on a 16px grid. Only larger sizes scale the full artwork.
+    val small = ImageIO.read(checkNotNull(Controls::class.java.getResource("/skyfall-16.png")))
     val original = ImageIO.read(checkNotNull(Controls::class.java.getResource("/skyfall.png")))
-    val sizes = listOf(16, 20, 24, 32, 40, 48, 60, 64, 80, 96, 128, 256)
+    val sizes = listOf(20, 24, 32, 40, 48, 60, 64, 80, 96, 128, 256)
     val icons =
         sizes.map { size ->
             // ImageIcon waits for the scaled image to load before the first paint.
             ImageIcon(original.getScaledInstance(size, size, Image.SCALE_SMOOTH)).image
         }
-    BaseMultiResolutionImage(*(icons + original).toTypedArray())
+    BaseMultiResolutionImage(small, *(icons + original).toTypedArray())
 }
 
 private enum class Symbol {
