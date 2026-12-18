@@ -10,10 +10,10 @@
 
 | Android | Windows |
 | --- | --- |
-| ![Skyfall floating bar on Android with offline ink enabled](skyfall/brand/android-bar.png) | ![Skyfall floating bar on Windows in offline mode](skyfall/brand/windows-bar.png) |
+| <img width="415" alt="Skyfall floating bar on Android with offline ink enabled" src="skyfall/brand/android-bar.png"> | <img width="415" alt="Skyfall floating bar on Windows in offline mode" src="skyfall/brand/windows-bar.png"> |
 | Tap the practice button through the yellow ink. Enable the floating bar to try it in another app. | Open **Skyfall.cmd**, then select **Ink** over an empty Notepad window. |
 
-Drag the mint logo to move the bar. Tap it to fold or expand it. Offline ink works without a model, an account or screen capture.
+Drag the wing logo to move the bar. Tap it to fold or expand it. Offline ink works without a model, an account or screen capture.
 
 ## Choose what to share
 
@@ -25,4 +25,4 @@ Use **Stop** to cancel a task. The [setup guide](skyfall/README.md) covers permi
 
 ## Project files
 
-[Android app](skyfall/android/) · [Windows app](skyfall/windows/) · [Shared Kotlin code](skyfall/core/) · [MIT license](LICENSE) · [Third-party notices](skyfall/NOTICE.md)
+[Android app](skyfall/android/) · [Windows app](skyfall/windows/) · [Shared Kotlin code](skyfall/core/) · [Logo and icons](skyfall/brand/) · [MIT license](LICENSE) · [Third-party notices](skyfall/NOTICE.md)

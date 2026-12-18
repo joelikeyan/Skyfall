@@ -2,8 +2,10 @@ package skyfall
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.view.*
 import android.widget.*
+import io.github.joelikeyan.skyfall.R
 import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +17,24 @@ import org.robolectric.shadows.ShadowSettings
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h892dp-xhdpi")
 class AndroidTest {
+    @Test
+    @Config(sdk = [35])
+    fun launcherAndNotificationUseTheWingMark() {
+        val app = RuntimeEnvironment.getApplication()
+        val launcher = app.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
+        check(launcher.monochrome != null)
+        val icon = ImageView(app)
+        icon.setImageDrawable(launcher)
+        capture(icon, 192, 192, "launcher")
+        val status = checkNotNull(app.getDrawable(R.drawable.skyfall_status))
+        status.setBounds(0, 0, 128, 128)
+        val mask = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        status.draw(Canvas(mask))
+        check(mask.getPixel(0, 0) == 0)
+        check(mask.getPixel(64, 74) == android.graphics.Color.WHITE)
+        check(mask.getPixel(64, 60) == 0)
+    }
+
     @Test
     fun practiceWorksWithoutOverlaysOrAccessibility() {
         val controller = Robolectric.buildActivity(Home::class.java).setup()
@@ -57,7 +77,11 @@ class AndroidTest {
         val bar = views.filterIsInstance<LinearLayout>().single()
         (bar.getChildAt(1) as LinearLayout).getChildAt(3).performClick()
         check(ink.marks == demo && !service.session.state.connected && Hands.live == null)
-        capture(bar, 784, bar.measuredHeight.coerceAtLeast(320), "bar")
+        bar.measure(
+            View.MeasureSpec.makeMeasureSpec(784, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.AT_MOST),
+        )
+        capture(bar, 784, bar.measuredHeight, "bar")
         service.session.stop()
         check(ink.marks.isEmpty())
         controller.destroy()

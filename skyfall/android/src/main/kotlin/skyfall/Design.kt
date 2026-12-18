@@ -77,6 +77,17 @@ fun Context.button(value: String, color: Int = slot, action: () -> Unit) =
         setOnClickListener { action() }
     }
 
+fun Context.iconButton(icon: Int, description: String, fill: Int = slot, action: () -> Unit) =
+    ImageButton(this).apply {
+        setImageResource(icon)
+        contentDescription = description
+        tooltipText = description
+        scaleType = ImageView.ScaleType.CENTER
+        round(fill)
+        pad(0)
+        setOnClickListener { action() }
+    }
+
 fun Context.field(value: String, hintText: String, single: Boolean = true) =
     EditText(this).apply {
         setText(value)

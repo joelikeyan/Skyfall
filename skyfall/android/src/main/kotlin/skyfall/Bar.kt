@@ -95,7 +95,7 @@ class Bar : Service(), Device {
         startForeground(
             14,
             Notification.Builder(this, "bar")
-                .setSmallIcon(R.drawable.skyfall)
+                .setSmallIcon(R.drawable.skyfall_status)
                 .setContentTitle("Skyfall is open")
                 .setContentText("Tap to manage the floating bar")
                 .setOngoing(true)
@@ -201,34 +201,19 @@ class Bar : Service(), Device {
             }
         strip.add(input, 0, 44, 1f, left = 8)
         strip.add(
-            ImageButton(this).apply {
-                setImageResource(R.drawable.mic)
-                contentDescription = "Speak on device"
-                round(slot)
-                setOnClickListener {
-                    releaseInput()
-                    session.stop("")
-                    // Launch while the overlay is visible, as required by recent Android versions.
-                    startActivity(
-                        Intent(this@Bar, Listen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
+            iconButton(R.drawable.mic, "Speak on device") {
+                releaseInput()
+                session.stop("")
+                // Launch while the overlay is visible, as required by recent Android versions.
+                startActivity(
+                    Intent(this@Bar, Listen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
             },
             42,
             42,
             left = 5,
         )
-        strip.add(
-            button("↑", mint) { send() }
-                .apply {
-                    contentDescription = "Submit"
-                    textSize = 19f
-                    pad(0)
-                },
-            42,
-            42,
-            left = 5,
-        )
+        strip.add(iconButton(R.drawable.send, "Submit", mint) { send() }, 42, 42, left = 5)
         hud.add(strip)
         controls = stack(true)
         connect =
@@ -260,36 +245,21 @@ class Bar : Service(), Device {
             left = 4,
         )
         controls.add(
-            button("⚙") {
-                    releaseInput()
-                    session.stop("")
-                    fold(true)
-                    startActivity(
-                        Intent(this, Home::class.java)
-                            .putExtra("settings", true)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
-                .apply {
-                    contentDescription = "Settings"
-                    textSize = 17f
-                    pad(0)
-                },
+            iconButton(R.drawable.settings, "Settings") {
+                releaseInput()
+                session.stop("")
+                fold(true)
+                startActivity(
+                    Intent(this, Home::class.java)
+                        .putExtra("settings", true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            },
             40,
             42,
             left = 4,
         )
-        controls.add(
-            button("×") { stopSelf() }
-                .apply {
-                    contentDescription = "Close"
-                    textSize = 22f
-                    pad(0)
-                },
-            36,
-            42,
-            left = 4,
-        )
+        controls.add(iconButton(R.drawable.close, "Close") { stopSelf() }, 36, 42, left = 4)
         for (i in 0 until 4) (controls.getChildAt(i) as TextView).apply {
             textSize = 12f
             pad(1, 0)

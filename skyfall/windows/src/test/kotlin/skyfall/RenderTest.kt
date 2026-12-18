@@ -41,6 +41,13 @@ class RenderTest {
             controls.folded = true
             controls.display(ViewState())
             check(controls.preferredSize == Dimension(58, 58))
+            draw("folded")
+            val logo = skyfallLogo.resolutionVariants.last() as BufferedImage
+            check(logo.width == 512 && logo.height == 512)
+            check(logo.getRGB(0, 0) ushr 24 == 0)
+            check(logo.getRGB(256, 256) ushr 24 == 255)
+            check(skyfallLogo.getResolutionVariant(40.0, 40.0).getWidth(null) == 40)
+            check(controls.handle.accessibleContext.accessibleName.contains("Skyfall"))
         }
     }
 

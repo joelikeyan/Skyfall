@@ -2,7 +2,9 @@ package skyfall
 
 import java.awt.*
 import java.awt.event.*
+import java.awt.image.BaseMultiResolutionImage
 import java.util.prefs.Preferences
+import javax.imageio.ImageIO
 import javax.swing.*
 import javax.swing.border.EmptyBorder
 import kotlin.math.*
@@ -84,7 +86,24 @@ internal class CanvasInk : JComponent() {
     }
 }
 
-private fun button(value: String, fill: Color = slot) =
+internal val skyfallLogo by lazy {
+    val original = ImageIO.read(checkNotNull(Controls::class.java.getResource("/skyfall.png")))
+    val sizes = listOf(16, 20, 24, 32, 40, 48, 60, 64, 80, 96, 128, 256)
+    val icons =
+        sizes.map { size ->
+            // ImageIcon waits for the scaled image to load before the first paint.
+            ImageIcon(original.getScaledInstance(size, size, Image.SCALE_SMOOTH)).image
+        }
+    BaseMultiResolutionImage(*(icons + original).toTypedArray())
+}
+
+private enum class Symbol {
+    WINGS,
+    VOICE,
+    CLOSE,
+}
+
+private fun button(value: String, fill: Color = slot, symbol: Symbol? = null) =
     object : JButton(value) {
         init {
             background = fill
@@ -107,22 +126,36 @@ private fun button(value: String, fill: Color = slot) =
                     else -> background
                 }
             g.fillRoundRect(0, 0, width, height, height, height)
+            val x = width / 2
+            val y = height / 2
+            g.stroke = BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            when (symbol) {
+                Symbol.WINGS -> {
+                    g.setRenderingHint(
+                        RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BICUBIC,
+                    )
+                    g.drawImage(skyfallLogo, 0, 0, width, height, null)
+                }
+                Symbol.VOICE -> {
+                    for ((i, half) in listOf(2, 6, 9, 5, 2).withIndex()) {
+                        val lineX = x + 4 * (i - 2)
+                        g.color = if (background == coral) night else if (i % 2 == 0) mint else snow
+                        g.drawLine(lineX, y - half, lineX, y + half)
+                    }
+                }
+                Symbol.CLOSE -> {
+                    g.color = snow
+                    g.drawLine(x - 5, y - 5, x + 5, y + 5)
+                    g.drawLine(x - 5, y + 5, x + 5, y - 5)
+                }
+                null -> super.paintComponent(g)
+            }
             if (hasFocus()) {
                 g.color = snow
-                g.drawRoundRect(2, 2, width - 5, height - 5, height - 5, height - 5)
+                val arc = if (symbol == Symbol.WINGS) 15 else height - 5
+                g.drawRoundRect(2, 2, width - 5, height - 5, arc, arc)
             }
-            if (text == "logo") {
-                g.color = night
-                g.fillPolygon(intArrayOf(8, 20, 32, 20), intArrayOf(14, 19, 14, 31), 4)
-                g.fillPolygon(intArrayOf(13, 20, 27, 20), intArrayOf(10, 13, 10, 17), 4)
-            } else if (text == "Mic") {
-                g.stroke = BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
-                g.color = snow
-                val x = width / 2
-                g.drawRoundRect(x - 4, 9, 8, 15, 8, 8)
-                g.drawArc(x - 8, 12, 16, 16, 180, 180)
-                g.drawLine(x, 28, x, 31)
-            } else super.paintComponent(g)
             g.dispose()
         }
     }
@@ -154,7 +187,7 @@ private fun scroll(area: JTextArea) =
     }
 
 internal class Controls(initial: Options) : JPanel(null) {
-    val handle = button("logo", mint)
+    val handle = button("Fold or move Skyfall", panel, Symbol.WINGS)
     val input =
         object : JTextField() {
                 override fun paintComponent(graphics: Graphics) {
@@ -168,14 +201,14 @@ internal class Controls(initial: Options) : JPanel(null) {
                 }
             }
             .styled()
-    val mic = button("Mic")
+    val mic = button("Speak on device", slot, Symbol.VOICE)
     val send = button("Send", mint)
     val connect = button("Connect", mint)
     val stop = button("Stop", coral)
     val mode = button("Text")
     val ink = button("Ink")
     val settings = button("Settings")
-    val close = button("×")
+    val close = button("Close", slot, Symbol.CLOSE)
     val approve = button("Approve one step", gold)
     val save = button("Save", mint)
     val model = JTextField(initial.model).styled()
@@ -238,7 +271,7 @@ internal class Controls(initial: Options) : JPanel(null) {
         ink.setBounds(250, 57, 48, 34)
         settings.setBounds(304, 57, 84, 34)
         close.setBounds(394, 57, 34, 34)
-        close.font = uiFont(21)
+        close.toolTipText = "Close Skyfall"
         optionsPanel.apply {
             add(lightText("Ollama model on localhost")).setBounds(4, 0, 390, 23)
             add(model).setBounds(4, 27, 402, 34)
@@ -328,6 +361,7 @@ private fun start() {
     val scope = MainScope()
     val frame =
         JFrame("Skyfall").apply {
+            iconImages = skyfallLogo.resolutionVariants
             isUndecorated = true
             background = clear
             isAlwaysOnTop = true

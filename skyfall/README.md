@@ -1,4 +1,4 @@
-# Skyfall 0.1.0
+# Skyfall 0.1.1
 
 [![Skyfall logo](brand/skyfall.svg)](https://github.com/joelikeyan/Skyfall)
 
@@ -9,13 +9,13 @@
 1. Install the **Skyfall Android test APK** on Android 12 or newer. The app ID is `io.github.joelikeyan.skyfall`.
 2. Open Skyfall and tap **Tap here** through the yellow ink. A counter confirms that the underlying control received the tap. This screen works without permissions.
 3. Choose **Enable floating bar**, select Skyfall in Android settings, and allow display over other apps. Return to Skyfall. Use **Start floating bar** if needed. Allow notifications if you want a Close action in the notification shade.
-4. Open a harmless app. Tap **Ink** to draw an arrow, box, underline and label. Tap Ink again to clear. Drag the mint logo to move the bar. Tap it to collapse or expand. Use **×** to close it.
+4. Open a harmless app. Tap **Ink** to draw an arrow, box, underline and label. Tap Ink again to clear. Drag the wing logo to move the bar. Tap it to collapse or expand. Use **×** to close it.
 
 Android may hide overlays on secure screens. Turning the display off ends the overlay session.
 
 ## Try ink on Windows
 
-Extract the entire Windows x64 ZIP. Open **Skyfall.cmd** in the extracted Skyfall folder. The bundled build includes a Java runtime. Try **Ink** over an empty Notepad window on the primary display. Drag or tap the logo as on Android.
+Extract the entire Windows x64 ZIP. Open **Skyfall.cmd** in the extracted Skyfall folder. The bundled build includes a Java runtime. Try **Ink** over an empty Notepad window on the primary display. Drag or click the logo as on Android. For a desktop shortcut to **Skyfall.cmd**, use the included **Skyfall.ico** under **Properties → Shortcut → Change Icon**.
 
 ## Connect the local model
 
@@ -26,7 +26,7 @@ ollama pull gemma3:12b
 ollama list
 ```
 
-Keep Ollama running on `127.0.0.1:11434`. The Windows bar can connect directly. To choose another installed model, open **Settings** or **⚙**, enter its exact tag and save. Text-only models support Text mode. Inference speed and GPU use depend on your hardware and Ollama configuration. Check `ollama ps` while a request runs.
+Keep Ollama running on `127.0.0.1:11434`. The Windows bar can connect directly. To choose another installed model, open **Settings** (the sliders on Android), enter its exact tag and save. Text-only models support Text mode. Inference speed and GPU use depend on your hardware and Ollama configuration. Check `ollama ps` while a request runs.
 
 For the Pixel, install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) on Windows, turn on USB debugging, connect a data cable, and trust only your own laptop. From a terminal with adb on PATH and one authorized device attached, run the following.
 

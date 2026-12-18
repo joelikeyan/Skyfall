@@ -14,6 +14,9 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+tasks.named('processResources') {
+    from(rootProject.file('brand/icon.png')) { rename { 'skyfall.png' } }
+}
 test { systemProperty 'java.awt.headless', 'true' }
 
 // A complete Windows download with an optional Temurin JRE, including its legal directory.
@@ -34,7 +37,7 @@ tasks.register('portableZip', Zip) {
 
     doLast {
         new java.util.zip.ZipFile(archiveFile.get().asFile).withCloseable { archive ->
-            def required = ['Skyfall/Skyfall.cmd', "Skyfall/lib/windows-${project.version}.jar"]
+            def required = ['Skyfall/Skyfall.cmd', 'Skyfall/Skyfall.ico', 'Skyfall/LICENSE', 'Skyfall/NOTICE.md', "Skyfall/lib/windows-${project.version}.jar"]
             if (project.hasProperty('windowsRuntime')) required.add('Skyfall/runtime/bin/javaw.exe')
             required.each { entry ->
                 if (!archive.getEntry(entry)) throw new GradleException("Missing $entry")

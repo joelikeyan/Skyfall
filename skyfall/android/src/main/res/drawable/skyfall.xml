@@ -1,5 +1,11 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#81F1D1" android:pathData="M24,0a24,24 0,1 1,0 48a24,24 0,1 1,0 -48"/>
-    <path android:fillColor="#0C1018" android:pathData="M9,17L24,23L39,17L24,36ZM16,12L24,15L32,12L24,20Z"/>
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <corners android:radius="11dp"/>
+            <gradient android:type="radial" android:centerX="0.5" android:centerY="0.62"
+                android:gradientRadius="60%" android:startColor="#122664"
+                android:centerColor="#090A31" android:endColor="#03051D"/>
+        </shape>
+    </item>
+    <item android:drawable="@drawable/skyfall_mark"/>
+</layer-list>

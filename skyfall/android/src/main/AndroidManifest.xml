@@ -10,7 +10,7 @@
         <intent><action android:name="android.speech.RecognitionService"/></intent>
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
     </queries>
-    <application android:theme="@style/App" android:label="Skyfall" android:icon="@drawable/skyfall"
+    <application android:theme="@style/App" android:label="Skyfall" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false" android:dataExtractionRules="@xml/backups" android:networkSecurityConfig="@xml/network">
         <activity android:name="skyfall.Home" android:exported="true" android:launchMode="singleTask">
             <intent-filter>

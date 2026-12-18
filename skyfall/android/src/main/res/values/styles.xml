@@ -1,4 +1,5 @@
 <resources>
+    <color name="skyfall_night">#060824</color>
     <string name="tapped">Tapped %1$d ✓</string>
     <string name="offline_voice">Read replies with an offline voice</string>
     <string name="access_description">Guide and Act send still images to your local Ollama model on request. Act can tap, scroll, type in a focused field or go back after you approve each step. A hardware Escape key can stop Skyfall. Turn off this service to revoke access.</string>
