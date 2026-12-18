@@ -43,7 +43,7 @@ internal class Desktop(
     private val bar: Window,
     private val ink: JWindow,
     private val voice: Voice,
-) : Device {
+) : Device, Screen {
     private val user = User32.INSTANCE
     private val robot = Robot()
     private val barHandle = HWND(Native.getComponentPointer(bar))
@@ -61,6 +61,7 @@ internal class Desktop(
             "ctrl+a" to listOf(KeyEvent.VK_CONTROL, KeyEvent.VK_A),
             "ctrl+z" to listOf(KeyEvent.VK_CONTROL, KeyEvent.VK_Z),
         )
+    override val canMove = true
     override val keys
         get() = shortcuts.keys
 
@@ -97,7 +98,7 @@ internal class Desktop(
         }
     }
 
-    fun arm() {
+    override fun arm() {
         takeoverOrigin = cursor()
     }
 
@@ -113,7 +114,7 @@ internal class Desktop(
         return "${Pointer.nativeValue(hwnd.pointer)}_${ink.width}_${ink.height}"
     }
 
-    private suspend fun <T> behindBar(body: suspend () -> T): T {
+    override suspend fun <T> withScreen(action: suspend (Screen) -> T): T {
         if (hiding) throw Notice("Wait for the previous input to stop.")
         hiding = true
         try {
@@ -126,20 +127,20 @@ internal class Desktop(
             ink.isVisible = false
             bar.isVisible = false
             delay(170)
-            return body()
+            return action(this)
         } finally {
             hiding = false
             if (bar.isDisplayable) bar.isVisible = true
         }
     }
 
-    override suspend fun observe() = behindBar {
+    override suspend fun observe(): Frame {
         val id = target()
         val bounds = ink.bounds
         val frame =
             withContext(Dispatchers.Default) { previewImage(robot.createScreenCapture(bounds), id) }
         if (target() != id) throw Notice("Window changed. Ask again.")
-        frame
+        return frame
     }
 
     private fun verify(expected: String) {
@@ -148,13 +149,14 @@ internal class Desktop(
             throw Notice("Manual input detected. Stopped.")
     }
 
-    override suspend fun perform(action: Step, target: String, pace: Pace) = behindBar {
-        verify(target)
+    override suspend fun perform(action: Step, expectedTarget: String, pace: Pace) {
+        verify(expectedTarget)
         val original = cursor()
         if (takeoverOrigin?.distance(original)?.let { it > 3 } == true)
             throw Notice("Mouse takeover")
         takeoverOrigin = null
         when (action.kind) {
+            "move",
             "tap",
             "scroll" -> {
                 val x = (ink.width - 1) * action.x / 1000
@@ -163,7 +165,7 @@ internal class Desktop(
                 val count = (pace.millis / 16).toInt()
                 for (i in 1..count) {
                     delay(16)
-                    verify(target)
+                    verify(expectedTarget)
                     if (cursor().distance(previous) > 3) throw Notice("Mouse takeover")
                     val t = i.toDouble() / count
                     val smooth = t * t * (3 - 2 * t)
@@ -175,10 +177,10 @@ internal class Desktop(
                     robot.mouseMove(previous.x, previous.y)
                 }
                 delay(100)
-                verify(target)
+                verify(expectedTarget)
                 if (cursor().distance(previous) > 3) throw Notice("Mouse takeover")
                 if (action.kind == "scroll") robot.mouseWheel(if (action.value == "up") -4 else 4)
-                else {
+                else if (action.kind == "tap") {
                     robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
                     robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
                 }
@@ -186,7 +188,7 @@ internal class Desktop(
             "type" ->
                 for (char in action.value) {
                     delay(18)
-                    verify(target)
+                    verify(expectedTarget)
                     if (cursor().distance(original) > 3) throw Notice("Mouse takeover")
                     sendUnicode(char)
                 }

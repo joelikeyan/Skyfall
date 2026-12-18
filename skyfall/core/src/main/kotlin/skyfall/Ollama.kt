@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 interface Brain {
     suspend fun connect(options: Options): Boolean
 
+    suspend fun interpret(options: Options, task: String): LocalPlan
+
     suspend fun plan(request: Request): Plan
 }
 
@@ -39,6 +41,23 @@ class Ollama(private val port: Int = 11434) : Brain {
         return data.getAsJsonArray("capabilities")?.any { it.asString == "vision" } == true
     }
 
+    override suspend fun interpret(options: Options, task: String): LocalPlan =
+        withContext(Dispatchers.Default) {
+            options.validate()
+            val user =
+                JsonObject().apply {
+                    addProperty("role", "user")
+                    addProperty("content", task)
+                }
+            chat(
+                options,
+                user,
+                Protocol.localInstructions,
+                Protocol.localSchema(),
+                Protocol::parseLocal,
+            )
+        }
+
     override suspend fun plan(request: Request): Plan =
         withContext(Dispatchers.Default) {
             request.options.validate()
@@ -60,34 +79,36 @@ class Ollama(private val port: Int = 11434) : Brain {
                         )
                     }
                 }
-            val data =
-                post(
-                    "chat",
-                    mapOf(
-                        "model" to request.options.model,
-                        "stream" to false,
-                        "format" to Protocol.schema(request),
-                        "messages" to
-                            listOf(
-                                mapOf(
-                                    "role" to "system",
-                                    "content" to Protocol.instructions(request),
-                                ),
-                                user,
-                            ),
-                        "options" to mapOf("temperature" to 0, "num_predict" to 768),
-                    ),
-                )
-            try {
-                Protocol.parse(
-                    data["message"].asJsonObject["content"].asString,
-                    request.mode,
-                    request.keys,
-                )
-            } catch (_: RuntimeException) {
-                throw Notice("The model returned an invalid plan. Nothing was run.")
+            chat(request.options, user, Protocol.instructions(request), Protocol.schema(request)) {
+                Protocol.parse(it, request.mode, request.keys, request.canMove)
             }
         }
+
+    private suspend fun <T> chat(
+        options: Options,
+        user: JsonObject,
+        instructions: String,
+        schema: Map<String, Any>,
+        parse: (String) -> T,
+    ): T {
+        val data =
+            post(
+                "chat",
+                mapOf(
+                    "model" to options.model,
+                    "stream" to false,
+                    "format" to schema,
+                    "messages" to
+                        listOf(mapOf("role" to "system", "content" to instructions), user),
+                    "options" to mapOf("temperature" to 0, "num_predict" to 768),
+                ),
+            )
+        return try {
+            parse(data["message"].asJsonObject["content"].asString)
+        } catch (_: RuntimeException) {
+            throw Notice("The model returned an invalid plan. Nothing was run.")
+        }
+    }
 
     private suspend fun post(path: String, body: Any): JsonObject =
         withContext(Dispatchers.IO) {

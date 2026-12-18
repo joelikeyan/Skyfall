@@ -280,7 +280,7 @@ class Bar : Service(), Device {
             }
         hud.add(details)
         approval =
-            button("Approve one step", gold) { session.confirm() }.apply { setTextColor(night) }
+            button("Confirm action", gold) { session.confirm() }.apply { setTextColor(night) }
         hud.add(approval, h = 44)
         wm.addView(hud, params)
         render(session.state)
@@ -411,7 +411,7 @@ class Bar : Service(), Device {
         }
     }
 
-    private suspend fun <T> unobstructed(action: suspend (Hands) -> T): T {
+    override suspend fun <T> withScreen(action: suspend (Screen) -> T): T {
         val device =
             Hands.live ?: throw Notice("Enable Skyfall screen tools under Accessibility first.")
         val id = ++captureId
@@ -426,12 +426,6 @@ class Bar : Service(), Device {
                 render(session.state)
             }
         }
-    }
-
-    override suspend fun observe() = unobstructed { it.frame() }
-
-    override suspend fun perform(action: Step, target: String, pace: Pace) = unobstructed {
-        it.applyInput(action, target, pace)
     }
 
     override fun silence() {
@@ -450,7 +444,6 @@ class Bar : Service(), Device {
     fun heard(text: String?, error: String?) {
         listening(false)
         if (text.isNullOrBlank()) session.stop(error ?: "Listening stopped")
-        else if (text.trim().trimEnd('.', '!').equals("stop", true)) session.stop()
         else session.submit(text)
     }
 

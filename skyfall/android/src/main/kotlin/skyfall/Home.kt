@@ -74,7 +74,7 @@ class Home : Activity() {
         content.add(start, h = 52, top = 16)
         content.add(
             label(
-                    "The bar floats over your apps. Try Ink offline, or connect for local answers.",
+                    "Try “Draw a box in the center” in the floating bar. Connect to Ollama for more requests.",
                     14,
                     mute,
                 )
@@ -167,7 +167,7 @@ class Home : Activity() {
         content.add(label("Screen tools", 19, snow, true), top = 25)
         content.add(
             label(
-                    "Optional. Text and Ink never read your screen. Guide sends a still image to your local model. Act also checks images before and after each approved input. Close sensitive windows first.",
+                    "Optional. Text and Ink never read your screen. Guide sends a still image to your local model. Act runs routine inputs automatically and asks before actions it identifies as irreversible. Close sensitive windows first.",
                     15,
                     mute,
                 )

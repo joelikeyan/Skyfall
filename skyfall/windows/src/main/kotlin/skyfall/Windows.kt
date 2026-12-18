@@ -212,7 +212,7 @@ internal class Controls(initial: Options) : JPanel(null) {
     val ink = button("Ink")
     val settings = button("Settings")
     val close = button("Close", slot, Symbol.CLOSE)
-    val approve = button("Approve one step", gold)
+    val approve = button("Confirm action", gold)
     val save = button("Save", periwinkle)
     val model = JTextField(initial.model).styled()
     val rules = textArea().apply { text = initial.rules }
@@ -244,7 +244,7 @@ internal class Controls(initial: Options) : JPanel(null) {
     init {
         isOpaque = false
         handle.toolTipText = "Drag to move · Click to fold"
-        mode.toolTipText = "Text → Guide (one image) → Act (review each input)"
+        mode.toolTipText = "Text → Guide (one image) → Act (automatic input)"
         ink.toolTipText = "Try or clear offline ink"
         mic.toolTipText = "Speak once using local Windows speech"
         listOf(
@@ -307,10 +307,9 @@ internal class Controls(initial: Options) : JPanel(null) {
             message.ifBlank {
                 when (state.mode) {
                     Mode.CHAT ->
-                        if (!state.connected) "Offline   ·   Try Ink or connect to local Ollama"
-                        else ""
+                        if (!state.connected) "Offline   ·   Try “Draw a box in the center”" else ""
                     Mode.GUIDE -> "Guide   ·   Sends one image of the main screen"
-                    Mode.ACT -> "Act   ·   Review each input on the main screen"
+                    Mode.ACT -> "Act   ·   Automatic input on the main screen"
                 }
             }
         reply.text = text
@@ -470,10 +469,7 @@ private fun start() {
             update(session.state, e.message.orEmpty())
         }
     }
-    ui.approve.addActionListener {
-        desktop.arm()
-        session.confirm()
-    }
+    ui.approve.addActionListener { session.confirm() }
     ui.mic.addActionListener {
         if (voice.listening) {
             session.stop("Listening stopped")
@@ -481,10 +477,7 @@ private fun start() {
         }
         ui.editing = false
         session.stop("")
-        voice.listen {
-            if (it.trim().trimEnd('.', '!').equals("stop", true)) session.stop()
-            else session.submit(it)
-        }
+        voice.listen { session.submit(it) }
     }
     ui.close.addActionListener {
         frame.dispatchEvent(WindowEvent(frame, WindowEvent.WINDOW_CLOSING))

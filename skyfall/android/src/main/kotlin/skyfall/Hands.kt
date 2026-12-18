@@ -17,7 +17,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.math.min
 import kotlinx.coroutines.*
 
-class Hands : AccessibilityService() {
+class Hands : AccessibilityService(), Screen {
     companion object {
         var live: Hands? = null
             private set
@@ -59,7 +59,7 @@ class Hands : AccessibilityService() {
         return "${root.packageName}/${root.windowId}/${getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds}"
     }
 
-    suspend fun frame(): Frame {
+    override suspend fun observe(): Frame {
         val id = target()
         val bitmap =
             suspendCancellableCoroutine<Bitmap> { cont ->
@@ -119,11 +119,11 @@ class Hands : AccessibilityService() {
         }
     }
 
-    suspend fun applyInput(step: Step, expected: String, pace: Pace) {
-        if (expected != target()) throw Notice("App changed. Stopped.")
+    override suspend fun perform(action: Step, expectedTarget: String, pace: Pace) {
+        if (expectedTarget != target()) throw Notice("App changed. Stopped.")
         val ok =
-            when (step.kind) {
-                "key" -> step.value == "back" && performGlobalAction(GLOBAL_ACTION_BACK)
+            when (action.kind) {
+                "key" -> action.value == "back" && performGlobalAction(GLOBAL_ACTION_BACK)
                 "type" -> {
                     val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     if (field == null || !field.isEditable || field.isPassword)
@@ -138,7 +138,7 @@ class Hands : AccessibilityService() {
                         android.os.Bundle().apply {
                             putCharSequence(
                                 AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                                old.replaceRange(start, end, step.value),
+                                old.replaceRange(start, end, action.value),
                             )
                         },
                     )
@@ -146,13 +146,13 @@ class Hands : AccessibilityService() {
                 "tap",
                 "scroll" -> {
                     val b = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
-                    val x = step.x * (b.width() - 1) / 1000f
-                    val y = step.y * (b.height() - 1) / 1000f
+                    val x = action.x * (b.width() - 1) / 1000f
+                    val y = action.y * (b.height() - 1) / 1000f
                     val path =
                         Path().apply {
                             moveTo(x, y)
-                            if (step.kind == "scroll") {
-                                val delta = b.height() * if (step.value == "up") .33f else -.33f
+                            if (action.kind == "scroll") {
+                                val delta = b.height() * if (action.value == "up") .33f else -.33f
                                 lineTo(x, (y + delta).coerceIn(1f, b.height() - 2f))
                             }
                         }
@@ -160,7 +160,7 @@ class Hands : AccessibilityService() {
                         GestureDescription.StrokeDescription(
                             path,
                             0,
-                            if (step.kind == "tap") 60 else pace.millis,
+                            if (action.kind == "tap") 60 else pace.millis,
                         )
                     suspendCancellableCoroutine { cont ->
                         val started =

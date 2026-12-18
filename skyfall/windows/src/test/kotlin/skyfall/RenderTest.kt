@@ -42,8 +42,8 @@ class RenderTest {
                 ViewState(
                     mode = Mode.ACT,
                     connected = true,
-                    message = "Send the message to Alex?",
-                    confirm = Step("tap", 838, 735),
+                    message = "This may be irreversible. Send the message to Alex?",
+                    confirm = Step("tap", 838, 735, control = "Send"),
                 )
             )
             draw("approval")

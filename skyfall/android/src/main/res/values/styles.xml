@@ -2,7 +2,7 @@
     <color name="skyfall_night">#03072F</color>
     <string name="tapped">Tapped %1$d ✓</string>
     <string name="offline_voice">Read replies with an offline voice</string>
-    <string name="access_description">Guide and Act send still images to your local Ollama model on request. Act can tap, scroll, type in a focused field or go back after you approve each step. A hardware Escape key can stop Skyfall. Turn off this service to revoke access.</string>
+    <string name="access_description">Guide and Act send still images to your local Ollama model on request. Act can automatically tap, scroll, type in a focused field or go back. Skyfall asks before actions it identifies as irreversible. A hardware Escape key can stop Skyfall. Turn off this service to revoke access.</string>
     <style name="App" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#090E23</item>
         <item name="android:colorAccent">#B7C6FF</item>

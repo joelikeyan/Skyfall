@@ -86,8 +86,12 @@ class AndroidTest {
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.AT_MOST),
         )
         capture(bar, 784, bar.measuredHeight, "bar")
-        service.session.stop()
+        service.heard("Please clear the screen annotations", null)
         check(ink.marks.isEmpty())
+        service.heard("Draw a box in the center and point to the top right", null)
+        check(ink.marks.map { it.kind } == listOf("box", "arrow"))
+        service.heard("Skyfall, stop!", null)
+        check(ink.marks.isEmpty() && service.session.state.message == "Stopped")
         controller.destroy()
         check(Bar.live == null)
     }
