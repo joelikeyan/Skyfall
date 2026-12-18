@@ -1,2 +1,27 @@
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/skyfall_status" android:inset="19%"/>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <!-- One-color adaptation of brand/icon-mono.svg with an 18% inset for launcher masks. -->
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.64" android:scaleY="0.64">
+        <path android:name="Moon" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M132 68C170 85 140 136 103 115C131 155 189 90 132 68Z"/>
+        <path android:name="Meteor" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M102 207C159 201 166 196 188 130C181 192 184 197 250 211C189 214 182 220 162 272C167 214 164 216 102 207Z"/>
+        <path android:name="Trails" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M200 166Q266 78 396 46Q273 103 200 166Z M205 187Q287 114 441 74Q321 131 205 187Z M254 192Q347 135 418 130Q347 157 254 192Z"/>
+        <path android:name="Shower" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M72 168L157 125L81 178L64 180Z M275 240L410 172L282 253L265 254Z M231 92L290 49L242 100L226 105Z M363 215Q366 232 386 237Q366 240 362 259Q359 240 340 237Q360 233 363 215Z"/>
+        <path android:name="S" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M134 282L135 313H129C125 281 84 285 84 305C84 325 146 319 146 353C146 378 113 396 79 380Q67 374 54 375Q65 364 70 347H76C76 383 126 388 126 361C126 337 64 345 64 311C64 292 86 277 112 283Q128 287 134 282Z"/>
+        <path android:name="k" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M146 296L171 288V344L191 328Q195 325 183 324V319H220V324Q210 325 203 331L186 344L211 368L221 371V376H185V372L191 369L171 350V366Q171 371 179 371V376H144V371Q153 371 153 366V304Q153 300 146 300Z"/>
+        <path android:name="y" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M211 319H244V324Q237 324 240 332L253 357L265 331Q268 324 257 324V319H282V324Q277 325 274 331L244 393C238 406 214 414 208 402Q204 392 218 389C218 402 232 400 238 389L244 377L218 329Q216 325 211 324Z"/>
+        <path android:name="f" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M277 319H286V314C286 288 313 284 324 295Q332 306 314 309Q314 295 307 298Q303 300 303 314V319H320L317 327H303V364Q303 371 313 371V376H275V371Q286 371 286 364V327H274Z"/>
+        <path android:name="a" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M320 332C328 314 370 311 370 333V363Q370 371 378 365V371Q366 385 354 372V367C338 385 315 379 315 362C315 346 337 343 353 340V335Q353 325 344 325Q333 325 333 340ZM353 347C341 349 332 353 332 360Q332 377 353 360Z"/>
+        <path android:name="ll" android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M377 296L403 288V365Q403 371 412 371V376H377V371Q386 371 386 365V304Q386 300 377 300Z M412 296L438 288V365Q438 371 447 371V376H412V371Q421 371 421 365V304Q421 300 412 300Z"/>
+    </group>
+</vector>

@@ -1,2 +1,3 @@
+<!-- The middle 72 dp of the 108 dp adaptive layer hold the square artwork. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/skyfall_mark" android:inset="20%"/>
+    android:drawable="@drawable/skyfall_mark" android:inset="16.67%"/>
