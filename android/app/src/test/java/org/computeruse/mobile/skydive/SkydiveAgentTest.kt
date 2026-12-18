@@ -526,6 +526,48 @@ class SkydiveAgentTest {
             assertEquals(1, peer.inputs.size)
         }
 
+    @Test
+    fun `ten accepted inputs survive internal error with reply and only remaining action executes`() =
+        runTest {
+            fun button(index: Int) = ready("button$index", """"type":"computer.click","x":$index,"y":125""")
+            repeat(10) { peer.batch(button(it)) }
+            peer.batch(ready("answer", """"type":"computer.ink","tool":"text1","text":"Storage observed","points":["40,90"]"""))
+            val original = peer.events
+            peer.event("""{"type":"error","code":"internal_error"}""")
+            peer.batch(button(70))
+            val work = async { agent.run("Check storage and battery") {} }
+            runCurrent()
+            advanceTimeBy(751)
+            runCurrent()
+            assertTrue(peer.events !== original)
+            assertTrue(peer.goals.last().contains("already accepted 10 inputs"))
+            assertFalse(peer.goals.last().contains("Storage observed"))
+            repeat(10) { peer.batch(button(it)) }
+            peer.batch(button(11))
+            peer.batch(done)
+            val ended = work.await()
+            assertEquals(11, ended.effects)
+            assertEquals(11, peer.inputs.size)
+            assertEquals(11, ended.steps.size)
+            assertEquals("Storage observed", ended.latestReply)
+            assertEquals(SessionOutcome.COMPLETED, ended.outcome)
+        }
+
+    @Test
+    fun `a safety refusal can never be retried by a following internal error`() =
+        runTest {
+            peer.batch(tap)
+            peer.event("""{"type":"computer.safety.started"}""")
+            peer.event("""{"type":"computer.safety.finished","outcome":"blocked"}""")
+            peer.event("""{"type":"session.closed","reason":"internal_error"}""")
+            peer.batch(ready("late", """"type":"computer.press","key":"enter""""))
+            val result = agent.run("test") {}
+            assertEquals(SessionOutcome.FAILED, result.outcome)
+            assertEquals(0, peer.reconnections)
+            assertEquals(1, peer.inputs.size)
+            assertTrue(agent.diagnostics.contains("safety_block"))
+        }
+
     private fun ready(
         id: String,
         command: String,
