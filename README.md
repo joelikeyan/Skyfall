@@ -1,17 +1,28 @@
 # Skyfall
 
-**Skyfall is Joe’s local AI assistant for Android and Windows.** It can draw over your apps, explain what’s on screen and carry out an action after you approve it. Ollama runs the model on your own hardware.
+[![Skyfall logo](skyfall/brand/skyfall.svg)](https://github.com/joelikeyan/Skyfall)
 
-[Get started with Skyfall](skyfall/README.md) · [Browse the source](skyfall/) · [Credits and licenses](skyfall/NOTICE.md)
+**A local AI assistant for Android and Windows by [Joe (@joelikeyan)](https://github.com/joelikeyan).** Ask about the screen, draw over any app, or approve a click or keystroke. Skyfall runs its model through Ollama on your own hardware.
 
-## Try it offline
+[Android setup](skyfall/README.md#try-ink-on-a-pixel-first) · [Windows setup](skyfall/README.md#try-ink-on-windows) · [Connect Ollama](skyfall/README.md#connect-the-local-model) · [Build from source](skyfall/README.md#build-from-source)
 
-Open Skyfall on your Pixel and tap the button beneath the yellow ink. On Windows, open the floating bar and select **Ink**. Both tests work without an account, a model or screen capture.
+## Try the ink offline
 
-## Project origins
+| Android | Windows |
+| --- | --- |
+| ![Skyfall floating bar on Android with offline ink enabled](skyfall/brand/android-bar.png) | ![Skyfall floating bar on Windows in offline mode](skyfall/brand/windows-bar.png) |
+| Tap the practice button through the yellow ink. Enable the floating bar to try it in another app. | Open **Skyfall.cmd**, then select **Ink** over an empty Notepad window. |
 
-- **Skydive** is OpenAI’s computer-use interface.
-- **[Freefall](https://github.com/colonelpanic8/freefall)** is Ivan Malison’s unofficial, open-source client for Skydive.
-- **Skyfall** is Joe’s version. It adapts Freefall’s overlay design and uses its own local model and input controls.
+Drag the mint logo to move the bar. Tap it to fold or expand it. Offline ink works without a model, an account or screen capture.
 
-The [original Freefall documentation](FREEFALL.md) covers the upstream client. Skyfall builds independently from the [skyfall directory](skyfall/).
+## Choose what to share
+
+- **Text** sends your question and preferences to your local model.
+- **Guide** adds one screenshot so Skyfall can point out a control or explain what you see.
+- **Act** previews each proposed input for your approval and checks the screen before and after it runs.
+
+Use **Stop** to cancel a task. The [setup guide](skyfall/README.md) covers permissions, local voice, keyboard shortcuts and connecting a Pixel to your laptop over USB.
+
+## Project files
+
+[Android app](skyfall/android/) · [Windows app](skyfall/windows/) · [Shared Kotlin code](skyfall/core/) · [MIT license](LICENSE) · [Third-party notices](skyfall/NOTICE.md)

@@ -1,6 +1,6 @@
 # Skyfall notices
 
-Skyfall uses the two-window overlay design from [Freefall](https://github.com/colonelpanic8/freefall) by Ivan Malison. The Android window configuration adapts the MIT-licensed Freefall 0.12.8 implementation. See [LICENSE](LICENSE). The Skyfall modules implement their own local model and device controls. They do not include the supplied Offline Android Agent binary or any model weights.
+The Android window configuration adapts the two-window overlay design in Freefall 0.12.8 by Ivan Malison, used under the MIT license. See [LICENSE](LICENSE). The Skyfall modules implement their own local model and device controls. They do not include the supplied Offline Android Agent binary or any model weights.
 
 Gradle wrapper, Kotlin standard library, kotlinx.coroutines, JetBrains annotations, Gson, Error Prone annotations and Java Native Access are used under the [Apache License 2.0](APACHE-2.0.txt). JNA is available under multiple licenses, including Apache 2.0. Original notices are retained in the distributed libraries.
 
