@@ -48,7 +48,7 @@ class Home : Activity() {
         header.add(logo(), 38, 38)
         header.add(label("Skyfall", 25, snow, true), 0, weight = 1f, left = 11)
         status =
-            label("", 12, mint, true).apply {
+            label("", 12, periwinkle, true).apply {
                 round(panel)
                 pad(12, 7)
             }
@@ -56,7 +56,7 @@ class Home : Activity() {
         content.add(header)
         content.add(Practice(this), h = 202, top = 24)
         start =
-            button("", mint) {
+            button("", periwinkle) {
                 if (Bar.live != null) {
                     Bar.live?.stopSelf()
                     start.postDelayed({ refresh() }, 250)
@@ -93,7 +93,7 @@ class Home : Activity() {
             top = 6,
         )
         section.add(
-            label("adb reverse tcp:11434 tcp:11434", 13, mint).apply {
+            label("adb reverse tcp:11434 tcp:11434", 13, periwinkle).apply {
                 typeface = android.graphics.Typeface.MONOSPACE
                 setTextIsSelectable(true)
             },
@@ -111,7 +111,7 @@ class Home : Activity() {
         fun colors() {
             Pace.entries.forEachIndexed { i, p ->
                 val item = speeds.getChildAt(i) as TextView
-                item.round(if (pace == p) mint else slot)
+                item.round(if (pace == p) periwinkle else slot)
                 item.setTextColor(if (pace == p) night else snow)
             }
         }

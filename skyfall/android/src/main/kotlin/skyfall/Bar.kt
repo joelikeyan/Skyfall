@@ -213,11 +213,11 @@ class Bar : Service(), Device {
             42,
             left = 5,
         )
-        strip.add(iconButton(R.drawable.send, "Submit", mint) { send() }, 42, 42, left = 5)
+        strip.add(iconButton(R.drawable.send, "Submit", periwinkle) { send() }, 42, 42, left = 5)
         hud.add(strip)
         controls = stack(true)
         connect =
-            button("Connect", mint) {
+            button("Connect", periwinkle) {
                 releaseInput()
                 session.connect()
             }
@@ -360,7 +360,7 @@ class Bar : Service(), Device {
         mode.setTextColor(
             when (s.mode) {
                 Mode.CHAT -> snow
-                Mode.GUIDE -> mint
+                Mode.GUIDE -> periwinkle
                 Mode.ACT -> gold
             }
         )

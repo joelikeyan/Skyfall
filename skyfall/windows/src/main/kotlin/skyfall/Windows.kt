@@ -11,10 +11,10 @@ import kotlin.math.*
 import kotlin.system.exitProcess
 import kotlinx.coroutines.*
 
-private val night = Color(0x0C1018)
-private val panel = Color(0x181E2A)
-private val slot = Color(0x293344)
-private val mint = Color(0x81F1D1)
+private val night = Color(0x090E23)
+private val panel = Color(0x151D39)
+private val slot = Color(0x29345A)
+private val periwinkle = Color(0xB7C6FF)
 private val gold = Color(0xFFD767)
 private val snow = Color(0xF5F8FE)
 private val coral = Color(0xFF9A97)
@@ -98,7 +98,7 @@ internal val skyfallLogo by lazy {
 }
 
 private enum class Symbol {
-    WINGS,
+    METEOR,
     VOICE,
     CLOSE,
 }
@@ -130,7 +130,7 @@ private fun button(value: String, fill: Color = slot, symbol: Symbol? = null) =
             val y = height / 2
             g.stroke = BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
             when (symbol) {
-                Symbol.WINGS -> {
+                Symbol.METEOR -> {
                     g.setRenderingHint(
                         RenderingHints.KEY_INTERPOLATION,
                         RenderingHints.VALUE_INTERPOLATION_BICUBIC,
@@ -140,7 +140,8 @@ private fun button(value: String, fill: Color = slot, symbol: Symbol? = null) =
                 Symbol.VOICE -> {
                     for ((i, half) in listOf(2, 6, 9, 5, 2).withIndex()) {
                         val lineX = x + 4 * (i - 2)
-                        g.color = if (background == coral) night else if (i % 2 == 0) mint else snow
+                        g.color =
+                            if (background == coral) night else if (i % 2 == 0) periwinkle else snow
                         g.drawLine(lineX, y - half, lineX, y + half)
                     }
                 }
@@ -153,7 +154,7 @@ private fun button(value: String, fill: Color = slot, symbol: Symbol? = null) =
             }
             if (hasFocus()) {
                 g.color = snow
-                val arc = if (symbol == Symbol.WINGS) 15 else height - 5
+                val arc = if (symbol == Symbol.METEOR) 15 else height - 5
                 g.drawRoundRect(2, 2, width - 5, height - 5, arc, arc)
             }
             g.dispose()
@@ -168,7 +169,7 @@ private fun lightText(text: String, size: Int = 13) =
 
 private fun <T : javax.swing.text.JTextComponent> T.styled() = apply {
     foreground = snow
-    caretColor = mint
+    caretColor = periwinkle
     background = night
     font = uiFont(15)
     border = EmptyBorder(5, 10, 5, 10)
@@ -187,14 +188,14 @@ private fun scroll(area: JTextArea) =
     }
 
 internal class Controls(initial: Options) : JPanel(null) {
-    val handle = button("Fold or move Skyfall", panel, Symbol.WINGS)
+    val handle = button("Fold or move Skyfall", panel, Symbol.METEOR)
     val input =
         object : JTextField() {
                 override fun paintComponent(graphics: Graphics) {
                     super.paintComponent(graphics)
                     if (text.isEmpty()) {
                         val g = graphics.smooth()
-                        g.color = Color(0xA9B8CC)
+                        g.color = Color(0xBCC7E3)
                         g.drawString("Ask Skyfall", 12, 25)
                         g.dispose()
                     }
@@ -202,15 +203,15 @@ internal class Controls(initial: Options) : JPanel(null) {
             }
             .styled()
     val mic = button("Speak on device", slot, Symbol.VOICE)
-    val send = button("Send", mint)
-    val connect = button("Connect", mint)
+    val send = button("Send", periwinkle)
+    val connect = button("Connect", periwinkle)
     val stop = button("Stop", coral)
     val mode = button("Text")
     val ink = button("Ink")
     val settings = button("Settings")
     val close = button("Close", slot, Symbol.CLOSE)
     val approve = button("Approve one step", gold)
-    val save = button("Save", mint)
+    val save = button("Save", periwinkle)
     val model = JTextField(initial.model).styled()
     val rules = textArea().apply { text = initial.rules }
     val pace = JComboBox(Pace.entries.toTypedArray()).apply { selectedItem = initial.pace }
@@ -297,7 +298,7 @@ internal class Controls(initial: Options) : JPanel(null) {
         mode.foreground =
             when (state.mode) {
                 Mode.ACT -> gold
-                Mode.GUIDE -> mint
+                Mode.GUIDE -> periwinkle
                 else -> snow
             }
         val text =

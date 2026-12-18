@@ -27,7 +27,7 @@ tasks.register('portableZip', Zip) {
     includeEmptyDirs = false
     into('Skyfall') {
         from(tasks.named('installDist')) { exclude 'bin/**' }
-        from(rootProject.projectDir) { include 'README.md', 'brand/skyfall.svg', 'LICENSE', 'NOTICE.md', 'APACHE-2.0.txt' }
+        from(rootProject.projectDir) { include 'README.md', 'brand/skyfall.png', 'LICENSE', 'NOTICE.md', 'APACHE-2.0.txt' }
         if (project.hasProperty('windowsRuntime')) {
             from(zipTree(file(project.property('windowsRuntime')))) {
                 eachFile { f -> f.path = 'Skyfall/runtime/' + f.sourcePath.split('/', 2)[1] }

@@ -1,6 +1,6 @@
-# Skyfall 0.1.1
+# Skyfall 0.1.2
 
-[![Skyfall logo](brand/skyfall.svg)](https://github.com/joelikeyan/Skyfall)
+[![Skyfall over a moonlit lake during a meteor shower](brand/skyfall.png)](https://github.com/joelikeyan/Skyfall)
 
 **[Skyfall](https://github.com/joelikeyan/Skyfall) is a local AI assistant for Android and Windows by [Joe (@joelikeyan)](https://github.com/joelikeyan).** It puts a movable prompt and click-through ink over your apps. It can work offline for drawing, use Ollama for questions, or propose one input at a time for approval. No account is required.
 
@@ -9,7 +9,7 @@
 1. Install the **Skyfall Android test APK** on Android 12 or newer. The app ID is `io.github.joelikeyan.skyfall`.
 2. Open Skyfall and tap **Tap here** through the yellow ink. A counter confirms that the underlying control received the tap. This screen works without permissions.
 3. Choose **Enable floating bar**, select Skyfall in Android settings, and allow display over other apps. Return to Skyfall. Use **Start floating bar** if needed. Allow notifications if you want a Close action in the notification shade.
-4. Open a harmless app. Tap **Ink** to draw an arrow, box, underline and label. Tap Ink again to clear. Drag the wing logo to move the bar. Tap it to collapse or expand. Use **×** to close it.
+4. Open a harmless app. Tap **Ink** to draw an arrow, box, underline and label. Tap Ink again to clear. Drag the shooting star to move the bar. Tap it to collapse or expand. Use **×** to close it.
 
 Android may hide overlays on secure screens. Turning the display off ends the overlay session.
 

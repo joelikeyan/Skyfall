@@ -23,7 +23,7 @@ class Listen : Activity(), RecognitionListener {
                 round(panel)
                 pad(22)
                 add(
-                    label("Listening on device…", 18, mint, true).apply {
+                    label("Listening on device…", 18, periwinkle, true).apply {
                         gravity = Gravity.CENTER
                     },
                     250,

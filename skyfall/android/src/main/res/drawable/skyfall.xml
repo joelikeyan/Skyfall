@@ -2,9 +2,7 @@
     <item>
         <shape>
             <corners android:radius="11dp"/>
-            <gradient android:type="radial" android:centerX="0.5" android:centerY="0.62"
-                android:gradientRadius="60%" android:startColor="#122664"
-                android:centerColor="#090A31" android:endColor="#03051D"/>
+            <solid android:color="@color/skyfall_night"/>
         </shape>
     </item>
     <item android:drawable="@drawable/skyfall_mark"/>

@@ -1,8 +1,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="128" android:viewportHeight="128">
+    <!-- Leave sky between the ribbons so the tail reads at notification size. -->
     <path android:fillColor="#FFFFFF"
-        android:pathData="M18 28L64 64.8L110 28L96.8 62.4L64 106L31.2 62.4Z
-                          M45.4 31.5L64 40.4L82.6 31.5L77.4 43.6L64 54.6L50.6 43.6Z
-                          M64 20L69 27L64 34L59 27Z"/>
+        android:pathData="M8 75C37 73 38 71 53 42C46 71 49 73 79 82C50 83 48 84 32 116C39 86 38 84 8 75Z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M57 58Q65 30 114 13Q76 36 57 58Z M57 68Q80 42 119 38Q80 54 57 68Z"/>
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M30 16C47 19 45 41 29 41Q19 41 16 30C29 40 43 26 30 16Z
+                          M88 86Q90 94 98 96Q90 98 88 106Q86 98 78 96Q86 94 88 86Z"/>
 </vector>

@@ -19,7 +19,7 @@ import org.robolectric.shadows.ShadowSettings
 class AndroidTest {
     @Test
     @Config(sdk = [35])
-    fun launcherAndNotificationUseTheWingMark() {
+    fun launcherAndNotificationUseTheMeteorMark() {
         val app = RuntimeEnvironment.getApplication()
         val launcher = app.getDrawable(R.mipmap.ic_launcher) as AdaptiveIconDrawable
         check(launcher.monochrome != null)
@@ -31,8 +31,12 @@ class AndroidTest {
         val mask = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         status.draw(Canvas(mask))
         check(mask.getPixel(0, 0) == 0)
-        check(mask.getPixel(64, 74) == android.graphics.Color.WHITE)
-        check(mask.getPixel(64, 60) == 0)
+        check(mask.getPixel(43, 77) == android.graphics.Color.WHITE) // Falling star
+        check(mask.getPixel(76, 36) == android.graphics.Color.WHITE) // Upper trail
+        check(mask.getPixel(76, 44) == 0) // Gap between trails
+        check(mask.getPixel(76, 54) == android.graphics.Color.WHITE) // Lower trail
+        icon.setImageDrawable(status)
+        capture(icon, 96, 96, "status")
     }
 
     @Test
@@ -44,7 +48,7 @@ class AndroidTest {
         capture(root, 824, 1784, "home")
         val section = (root.getChildAt(0) as ScrollView).getChildAt(0) as LinearLayout
         val practice = section.getChildAt(1) as Practice
-        val target = practice.getChildAt(0) as TextView
+        val target = practice.touchables.filterIsInstance<TextView>().single()
         val cx = practice.width / 2f
         val cy = practice.height / 2f
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {

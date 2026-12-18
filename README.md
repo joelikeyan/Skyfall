@@ -1,6 +1,6 @@
 # Skyfall
 
-[![Skyfall logo](skyfall/brand/skyfall.svg)](https://github.com/joelikeyan/Skyfall)
+[![Skyfall over a moonlit lake during a meteor shower](skyfall/brand/skyfall.png)](https://github.com/joelikeyan/Skyfall)
 
 **A local AI assistant for Android and Windows by [Joe (@joelikeyan)](https://github.com/joelikeyan).** Ask about the screen, draw over any app, or approve a click or keystroke. Skyfall runs its model through Ollama on your own hardware.
 
@@ -13,7 +13,7 @@
 | <img width="415" alt="Skyfall floating bar on Android with offline ink enabled" src="skyfall/brand/android-bar.png"> | <img width="415" alt="Skyfall floating bar on Windows in offline mode" src="skyfall/brand/windows-bar.png"> |
 | Tap the practice button through the yellow ink. Enable the floating bar to try it in another app. | Open **Skyfall.cmd**, then select **Ink** over an empty Notepad window. |
 
-Drag the wing logo to move the bar. Tap it to fold or expand it. Offline ink works without a model, an account or screen capture.
+Drag the shooting star to move the bar. Tap it to fold or expand it. Offline ink works without a model, an account or screen capture.
 
 ## Choose what to share
 

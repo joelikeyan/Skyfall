@@ -7,14 +7,15 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import io.github.joelikeyan.skyfall.R
 import kotlin.math.*
 
-val night = Color.rgb(12, 16, 24)
-val panel = Color.rgb(24, 30, 42)
-val slot = Color.rgb(36, 45, 61)
-val mint = Color.rgb(129, 241, 209)
+val night = Color.rgb(9, 14, 35)
+val panel = Color.rgb(21, 29, 57)
+val slot = Color.rgb(41, 52, 90)
+val periwinkle = Color.rgb(183, 198, 255)
 val snow = Color.rgb(245, 248, 254)
-val mute = Color.rgb(171, 184, 205)
+val mute = Color.rgb(188, 199, 227)
 val gold = Color.rgb(255, 215, 103)
 val coral = Color.rgb(255, 154, 151)
 
@@ -69,7 +70,7 @@ fun Context.label(value: String, size: Int = 15, color: Int = snow, strong: Bool
     }
 
 fun Context.button(value: String, color: Int = slot, action: () -> Unit) =
-    label(value, 14, if (color == mint || color == coral) night else snow, true).apply {
+    label(value, 14, if (color == periwinkle || color == coral) night else snow, true).apply {
         gravity = Gravity.CENTER
         round(color)
         pad(6, 8)
@@ -106,7 +107,7 @@ fun Context.field(value: String, hintText: String, single: Boolean = true) =
 
 fun Context.logo() =
     ImageView(this).apply {
-        setImageResource(io.github.joelikeyan.skyfall.R.drawable.skyfall)
+        setImageResource(R.drawable.skyfall)
         contentDescription = "Skyfall"
     }
 
@@ -185,34 +186,36 @@ class Ink(context: Context) : View(context) {
 
 // A small practice target under the real ink renderer. Tap it without granting any permissions.
 class Practice(context: Context) : FrameLayout(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var count = 0
-    private var tint: Shader? = null
+    private val lake = BitmapFactory.decodeResource(resources, R.drawable.meteor_lake)
+    private val sky = BitmapShader(lake, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    private val paint =
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { shader = sky }
+    private val radius = context.dp(22).toFloat()
 
+    // Center-crop the sky to the rounded card on both software and hardware canvases.
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        if (w > 0)
-            tint =
-                RadialGradient(
-                    .32f * w,
-                    1.35f * h,
-                    .98f * w,
-                    0xff285d6a.toInt(),
-                    panel,
-                    Shader.TileMode.CLAMP,
-                )
+        if (w == 0 || h == 0) return
+        val scale = max(w.toFloat() / lake.width, h.toFloat() / lake.height)
+        sky.setLocalMatrix(
+            Matrix().apply {
+                setScale(scale, scale)
+                postTranslate((w - lake.width * scale) / 2f, (h - lake.height * scale) / 2f)
+            }
+        )
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, paint)
     }
 
     init {
         setWillNotDraw(false)
-        round(panel)
-        clipToOutline = true
         val target =
             context.label("Tap here", 17, snow, true).apply {
                 gravity = Gravity.CENTER
                 round(slot, 13)
-                setOnClickListener {
-                    text = context.getString(io.github.joelikeyan.skyfall.R.string.tapped, ++count)
-                }
+                setOnClickListener { text = context.getString(R.string.tapped, ++count) }
             }
         addView(target, LayoutParams(context.dp(130), context.dp(48), Gravity.CENTER))
         addView(
@@ -232,50 +235,20 @@ class Practice(context: Context) : FrameLayout(context) {
             LayoutParams(-1, -1),
         )
         addView(
-            context.label("INK TEST", 11, mint, true).apply {
+            context.label("INK TEST", 11, periwinkle, true).apply {
                 letterSpacing = .12f
                 pad(18, 16)
             },
             LayoutParams(-2, -2, Gravity.TOP),
         )
         addView(
-            context.label("Ink lets taps through", 13, mute).apply { pad(10, 14) },
-            LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
+            context.label("Ink lets taps through", 13, snow).apply {
+                round(0xCC090E23.toInt(), 14)
+                pad(12, 4)
+            },
+            LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = context.dp(11)
+            },
         )
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        paint.shader = tint
-        canvas.drawRoundRect(
-            0f,
-            0f,
-            w,
-            h,
-            context.dp(22).toFloat(),
-            context.dp(22).toFloat(),
-            paint,
-        )
-        paint.shader = null
-        paint.color = 0x407de3d6
-        paint.strokeWidth = resources.displayMetrics.density
-        paint.style = Paint.Style.STROKE
-        canvas.save()
-        canvas.rotate(-16f, w / 2, h / 2)
-        for (i in 0..3) {
-            canvas.drawOval(-.6f * w, h * (.45f + i * .11f), 1.6f * w, h * 2f, paint)
-        }
-        canvas.restore()
-        paint.style = Paint.Style.FILL
-        for (i in 1..54) {
-            paint.color = if (i % 4 == 0) 0x99d3f7fc.toInt() else 0x5093b0c7
-            canvas.drawCircle(
-                w * (i * 47 % 103) / 103f,
-                h * (i * i * 37 % 101) / 101f,
-                resources.displayMetrics.density * (.5f + i % 3 * .27f),
-                paint,
-            )
-        }
     }
 }
