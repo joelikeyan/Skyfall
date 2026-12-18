@@ -1,0 +1,44 @@
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'application'
+}
+java { sourceCompatibility = 17; targetCompatibility = 17 }
+application {
+    mainClass = 'skyfall.WindowsKt'
+    applicationName = 'Skyfall'
+}
+dependencies {
+    implementation project(':core')
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.1'
+    implementation 'net.java.dev.jna:jna-platform:5.16.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+test { systemProperty 'java.awt.headless', 'true' }
+
+// A complete Windows download with an optional Temurin JRE, including its legal directory.
+tasks.register('portableZip', Zip) {
+    dependsOn installDist
+    archiveFileName = "Skyfall-${project.version}-windows-x64.zip"
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    includeEmptyDirs = false
+    into('Skyfall') {
+        from(tasks.named('installDist')) { exclude 'bin/**' }
+        from(rootProject.projectDir) { include 'README.md', 'LICENSE', 'NOTICE.md', 'APACHE-2.0.txt' }
+        if (project.hasProperty('windowsRuntime')) {
+            from(zipTree(file(project.property('windowsRuntime')))) {
+                eachFile { f -> f.path = 'Skyfall/runtime/' + f.sourcePath.split('/', 2)[1] }
+            }
+        }
+    }
+
+    doLast {
+        new java.util.zip.ZipFile(archiveFile.get().asFile).withCloseable { archive ->
+            def required = ['Skyfall/Skyfall.cmd', "Skyfall/lib/windows-${project.version}.jar"]
+            if (project.hasProperty('windowsRuntime')) required.add('Skyfall/runtime/bin/javaw.exe')
+            required.each { entry ->
+                if (!archive.getEntry(entry)) throw new GradleException("Missing $entry")
+            }
+        }
+    }
+}

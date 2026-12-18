@@ -1,3 +1,5 @@
+> **Skyfall** · [Start here for the separate Android and Windows project](skyfall/README.md). It uses local Ollama models and includes an offline ink test. The parent Freefall client below has its own setup.
+
 <div align="center">
 
 <picture>
