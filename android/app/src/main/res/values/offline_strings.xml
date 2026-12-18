@@ -1,0 +1,27 @@
+<resources>
+    <string name="offline_draft_in_editor_this_is_my_first_android_draft">Draft in editor: This is my first Android draft.</string>
+    <string name="offline_open_calculator">Open Calculator</string>
+    <string name="offline_show_on_screen_your_computer_use_note">Show on screen: Your Computer-Use note.</string>
+    <string name="offline_no_actions_yet">No actions yet.</string>
+    <string name="offline_request_changed_preview_again">Request changed. Preview again.</string>
+    <string name="offline_stopped_when_you_left_the_app_preview_again">Stopped when you left the app. Preview again.</string>
+    <string name="offline_review_the_exact_steps_then_tap_run_plan">Review the exact steps, then tap Run plan.</string>
+    <string name="offline_preview_the_current_request_again_first">Preview the current request again first.</string>
+    <string name="offline_running_tap_stop_any_time">Running. Tap Stop any time.</string>
+    <string name="offline_note_shown_for_up_to_seconds">Note shown for up to 20 seconds.</string>
+    <string name="offline_unable_to_read_this_draft">Unable to read this draft.</string>
+    <string name="offline_file_picker_unavailable">File picker unavailable.</string>
+    <string name="offline_android_s_file_picker_isn_t_available">Android\'s file picker isn\'t available.</string>
+    <string name="offline_overlay_settings_unavailable_notes_stay_in_the_a">Overlay settings unavailable. Notes stay in the app.</string>
+    <string name="offline_microphone_stopped">Microphone stopped.</string>
+    <string name="offline_android_s_on_device_speech_service_is_unavailabl">Android\'s on-device speech service is unavailable. Type your request.</string>
+    <string name="offline_no_offline_result_try_again_or_type_your_request">No offline result. Try again or type your request.</string>
+    <string name="offline_phrase_not_recognized_try_open_calculator_or_ope">Phrase not recognized. Try Open Calculator or Open editor.</string>
+    <string name="offline_voice_command_recognized_review_it_then_tap_run">Voice command recognized. Review it, then tap Run plan.</string>
+    <string name="offline_stop_listening">Stop listening</string>
+    <string name="offline_say_open_editor_open_calculator_or_open_my_draft">Say Open editor, Open Calculator, or Open my drafts.</string>
+    <string name="offline_listening_timed_out_type_a_request_or_try_again">Listening timed out. Type a request or try again.</string>
+    <string name="offline_couldn_t_start_on_device_speech_type_your_reques">Couldn\'t start on-device speech. Type your request.</string>
+    <string name="offline_listen_once">Listen once</string>
+    <string name="offline_copy_saved">New private copy saved · %1$s</string>
+</resources>

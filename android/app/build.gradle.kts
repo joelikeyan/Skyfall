@@ -24,18 +24,18 @@ require(configuredSigningValues.isEmpty() || configuredSigningValues.size == rel
 val minifyRelease = (providers.gradleProperty("freefall.minifyRelease").orNull ?: "false").toBoolean()
 
 android {
-    namespace = "io.github.colonelpanic8.freefall"
+    namespace = "org.computeruse.mobile"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "io.github.colonelpanic8.freefall"
-        minSdk = 24
+        applicationId = "org.computeruse.mobile"
+        minSdk = 33
         targetSdk = 37
-        versionCode = providers.environmentVariable("FREEFALL_VERSION_CODE").orNull?.toInt() ?: 3001
-        versionName = providers.environmentVariable("FREEFALL_VERSION_NAME").orNull ?: "0.10.0-dev"
+        versionCode = providers.environmentVariable("FREEFALL_VERSION_CODE").orNull?.toInt() ?: 2
+        versionName = providers.environmentVariable("FREEFALL_VERSION_NAME").orNull ?: "0.2.0"
     }
 
     if (configuredSigningValues.isNotEmpty()) {

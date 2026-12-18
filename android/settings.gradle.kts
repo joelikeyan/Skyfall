@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Freefall"
+rootProject.name = "Computer-Use"
 include(":app")

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="file" path="drafts/" />
+    <exclude domain="sharedpref" path="session_health.xml" />
     <exclude domain="sharedpref" path="freefall.secrets.xml" />
+    <exclude domain="sharedpref" path="freefall.access.xml" />
 </full-backup-content>
