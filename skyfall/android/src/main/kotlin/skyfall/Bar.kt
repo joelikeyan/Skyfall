@@ -108,7 +108,7 @@ class Bar : Service(), Device {
     // The outside-touch and keyboard listeners defer clicks to the original views.
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     private fun setup() {
-        // Freefall's two-window design. Only the ink window is full screen.
+        // Only the pass-through ink window covers the screen.
         ink = Ink(this)
         val p =
             LP(
