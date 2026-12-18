@@ -1,6 +1,10 @@
-# Changelog
+# Skyfall
 
-All notable changes to Freefall are documented in this file.
+See the [Skyfall guide](skyfall/README.md) for the current Android and Windows version.
+
+## Earlier Freefall releases
+
+The entries below refer to the legacy client and its version numbers.
 
 ## [0.10.0]
 
@@ -105,8 +109,8 @@ All notable changes to Freefall are documented in this file.
 ## [0.3.1]
 
 ### Added
-- Standalone on-device Android app (`android/`, `io.github.colonelpanic8.freefall`) with native Android WebRTC H.264/Opus streaming, ChatGPT device-code login, Shizuku `UserService` and Portal screen control, and a two-window Skydive overlay (click-through ink, callout cards, tap/swipe feedback, and draggable floating HUD pill with long-press Controls page).
-- Self-hosted F-Droid repository publishing (`https://colonelpanic8.github.io/freefall/fdroid/repo`) and signed `freefall.apk` GitHub release artifacts.
+- Standalone on-device Android app (`android/`) with native Android WebRTC H.264/Opus streaming, ChatGPT device-code login, Shizuku `UserService` and Portal screen control, and a two-window Skydive overlay (click-through ink, callout cards, tap/swipe feedback, and draggable floating HUD pill with long-press Controls page).
+- Self-hosted F-Droid repository publishing and signed `freefall.apk` GitHub release artifacts.
 
 ## [0.3.0]
 

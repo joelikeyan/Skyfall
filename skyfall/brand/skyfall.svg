@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="220" viewBox="0 0 1120 220" role="img" aria-labelledby="title desc">
+  <title id="title">Skyfall</title>
+  <desc id="desc">Skyfall's mint double chevron against a night sky and a gold ink arrow.</desc>
+  <defs>
+    <radialGradient id="sky" cx="86%" cy="135%" r="100%">
+      <stop stop-color="#28606A"/>
+      <stop offset="0.6" stop-color="#172333"/>
+      <stop offset="1" stop-color="#0C1018"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="1120" height="220" rx="24"/></clipPath>
+    <path id="star" d="M0-7Q1-1 7 0Q1 1 0 7Q-1 1-7 0Q-1-1 0-7Z"/>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1120" height="220" fill="url(#sky)"/>
+    <g fill="none" stroke="#81F1D1" stroke-width="1.4">
+      <path opacity=".45" d="M490 232Q803 41 1170 75"/>
+      <path opacity=".33" d="M533 245Q829 79 1160 101"/>
+      <path opacity=".24" d="M606 245Q859 111 1160 130"/>
+      <path opacity=".16" d="M689 240Q927 131 1160 160"/>
+    </g>
+    <g fill="#B1DFEA">
+      <circle cx="529" cy="47" r="1.5"/><circle cx="577" cy="149" r="2.5"/>
+      <circle cx="623" cy="75" r="1.8"/><circle cx="705" cy="34" r="1.3"/>
+      <circle cx="697" cy="184" r="1.7"/><circle cx="811" cy="62" r="2"/>
+      <circle cx="853" cy="165" r="1.7"/><circle cx="937" cy="32" r="1.5"/>
+      <circle cx="1084" cy="47" r="1.3"/><circle cx="1023" cy="181" r="2"/>
+      <use href="#star" x="738" y="88"/><use href="#star" x="1054" y="121"/>
+    </g>
+    <g transform="translate(62 54) scale(2.33333)">
+      <circle cx="24" cy="24" r="24" fill="#81F1D1"/>
+      <path fill="#0C1018" d="M9,17L24,23L39,17L24,36ZM16,12L24,15L32,12L24,20Z"/>
+    </g>
+    <text x="205" y="141" font-family="Segoe UI, Arial, sans-serif" font-size="94" font-weight="700" letter-spacing="-4" fill="#F5F8FE">Skyfall</text>
+    <path fill="none" stroke="#FFD767" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M987 42Q950 115 827 136M850 109L827 136L860 148"/>
+  </g>
+</svg>

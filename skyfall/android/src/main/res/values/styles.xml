@@ -1,0 +1,15 @@
+<resources>
+    <string name="tapped">Tapped %1$d ✓</string>
+    <string name="offline_voice">Read replies with an offline voice</string>
+    <string name="access_description">Guide and Act send still images to your local Ollama model on request. Act can tap, scroll, type in a focused field or go back after you approve each step. A hardware Escape key can stop Skyfall. Turn off this service to revoke access.</string>
+    <style name="App" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0C1018</item>
+        <item name="android:colorAccent">#81F1D1</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:navigationBarColor">#0C1018</item>
+        <item name="android:statusBarColor">#0C1018</item>
+    </style>
+    <style name="Voice" parent="android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:colorAccent">#81F1D1</item>
+    </style>
+</resources>
