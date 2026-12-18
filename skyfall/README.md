@@ -1,6 +1,8 @@
 # Skyfall 0.1.0
 
-Skyfall puts a movable prompt and click-through ink over Android and Windows apps. It can work offline for drawing, use Ollama for questions, or propose one input at a time for approval. No account is required.
+**Skyfall is Joe’s local AI assistant for Android and Windows.** It puts a movable prompt and click-through ink over your apps. It can work offline for drawing, use Ollama for questions, or propose one input at a time for approval. No account is required.
+
+Skydive is OpenAI’s computer-use interface. [Freefall](https://github.com/colonelpanic8/freefall) is an unofficial open-source client for Skydive. Skyfall is Joe’s version, with the model and controls running on your own hardware.
 
 ## Try ink on a Pixel first
 
