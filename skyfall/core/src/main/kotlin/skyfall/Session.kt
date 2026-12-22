@@ -74,7 +74,10 @@ class Session(
 
     fun configure(settings: Options) {
         settings.validate()
-        val changed = settings.model != options.model
+        val changed =
+            settings.model != options.model ||
+                settings.engine != options.engine ||
+                settings.engine.cli != null
         options = settings
         stop("Settings saved")
         if (changed) show(state.copy(connected = false))
@@ -85,25 +88,39 @@ class Session(
         val hint =
             when (mode) {
                 Mode.CHAT -> "Text only · No screen capture"
-                Mode.GUIDE -> "Guide · One screen image per request"
+                Mode.GUIDE ->
+                    if (options.engine == Engine.OLLAMA) "Guide · One screen image per request"
+                    else "Guide · Read visible controls"
                 Mode.ACT -> "Act · Automatic input · Confirm irreversible actions"
             }
         show(state.copy(mode = mode, message = hint))
     }
 
+    private val available
+        get() = state.connected || options.engine == Engine.PHONE
+
+    private val connectHint
+        get() =
+            if (options.engine.cli != null)
+                "Connect ${options.displayName} to the phone runner first."
+            else "Connect a local vision model so Skyfall can identify the target and its effect."
+
     fun connect() {
+        if (options.engine == Engine.PHONE)
+            return stop("On phone · Try “Read the screen” in Guide or “Tap Search” in Act.")
         val disconnect = state.connected
         stop("")
         if (disconnect) show(ViewState(message = "Disconnected"))
         else
-            launch("Checking local model…") {
+            launch("Checking ${options.displayName}…") {
                 vision = brain.connect(options)
                 ensureActive()
                 show(
                     state.copy(
                         connected = true,
                         busy = false,
-                        message = if (vision) "Ready · ${options.model}" else "Ready for text only",
+                        message =
+                            if (vision) "Ready · ${options.displayName}" else "Ready for text only",
                     )
                 )
             }
@@ -149,12 +166,7 @@ class Session(
             Command.Activate -> {
                 if (state.mode != Mode.ACT)
                     return reply(Plan("Select Act and ask again to operate an app."))
-                if (!state.connected)
-                    return reply(
-                        Plan(
-                            "Connect a local vision model so Skyfall can identify the target and its effect."
-                        )
-                    )
+                if (!available) return reply(Plan(connectHint))
                 startTask("Checking target…") { runTask(task) }
             }
             is Command.Input -> {
@@ -175,16 +187,13 @@ class Session(
             }
             is Command.ClockFollowUp -> {
                 val now = ZonedDateTime.now().withNano(0)
-                if (!state.connected)
-                    return reply(Plan("$now · Connect to Ollama for the follow-up."))
+                if (!available) return reply(Plan("$now · $connectHint"))
                 startTask("Thinking…") { runTask("Local date and time $now. ${command.task}") }
             }
             null -> {
-                if (!state.connected)
+                if (!available)
                     return reply(
-                        Plan(
-                            "Try “What can you do offline?” or connect to Ollama for other requests."
-                        )
+                        Plan("Try “What can you do offline?” or connect ${options.displayName}.")
                     )
                 startTask("Understanding request…") {
                     // Interpret once before capture, never on model replies or screen contents.
@@ -210,7 +219,8 @@ class Session(
 
     private suspend fun CoroutineScope.runTask(task: String) {
         val mode = state.mode
-        if (mode != Mode.CHAT && !vision) throw Notice("Select a vision model for screen access.")
+        if (mode != Mode.CHAT && !vision && options.engine != Engine.PHONE)
+            throw Notice("Select a vision model for screen access.")
         val done = mutableListOf<Step>()
         var frame = if (mode == Mode.CHAT) null else device.withScreen { it.observe() }
         while (true) {

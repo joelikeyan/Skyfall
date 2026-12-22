@@ -39,7 +39,7 @@ data class LocalPlan(
                         now.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
                     LocalAction.STATUS -> {
                         val link = if (state.connected) "Connected" else "Offline"
-                        "$link · ${options.model} · ${state.mode.title} mode"
+                        "$link · ${options.displayName} · ${state.mode.title} mode"
                     }
                     LocalAction.HELP ->
                         "Local actions · Try “What time is it?”, “Are you connected?”, " +
@@ -141,7 +141,7 @@ internal object LocalActions {
             )
             .map { (action, pattern) -> action to Regex(pattern) }
 
-    private fun normalize(s: String) =
+    fun normalize(s: String) =
         s.replace('’', '\'')
             .replace(spaces, " ")
             .trim()
@@ -188,6 +188,10 @@ internal object LocalActions {
             "disconnect",
             "disconnect from ollama",
             "disconnect from the model" -> return Command.Link(false)
+            "go home",
+            "go to the home screen" -> if ("home" in keys) return shortcut("home", keys)
+            "show recent apps",
+            "show recents" -> if ("recents" in keys) return shortcut("recents", keys)
             "go back",
             "navigate back" -> return shortcut("back", keys)
         }

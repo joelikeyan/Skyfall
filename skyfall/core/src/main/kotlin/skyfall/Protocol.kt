@@ -18,12 +18,25 @@ enum class Pace(val millis: Long) {
     FAST(220),
 }
 
+enum class Engine(val title: String, val cli: String? = null) {
+    OLLAMA("Ollama"),
+    PHONE("On phone"),
+    CODEX("Codex", "codex"),
+    OPENCODE("OpenCode", "opencode"),
+    ANTIGRAVITY("Antigravity", "agy"),
+    GROK("Grok", "grok"),
+}
+
 data class Options(
     val model: String = "gemma3:12b",
     val rules: String = "",
     val pace: Pace = Pace.NORMAL,
     val speak: Boolean = false,
+    val engine: Engine = Engine.OLLAMA,
 ) {
+    val displayName
+        get() = if (engine == Engine.OLLAMA) model else engine.title
+
     fun validate() {
         require(
             model.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}(:[a-zA-Z0-9_.-]{1,64})?")) &&
@@ -78,11 +91,12 @@ data class Step(
     val value: String = "",
     val impact: Impact = Impact.ROUTINE,
     val control: String = "",
+    val node: Int? = null,
 ) {
     fun needsConfirmation(explanation: String): Boolean {
         if (kind == "move" || kind == "scroll") return false
         if (impact == Impact.IRREVERSIBLE) return true
-        if (kind != "tap" && !(kind == "key" && value == "enter")) return false
+        if (kind != "tap" && kind != "hold" && !(kind == "key" && value == "enter")) return false
         return finalAction.matches(control.trim()) ||
             finalAction.matches(explanation.lineSequence().first().trim())
     }
@@ -90,14 +104,16 @@ data class Step(
     fun preview() =
         when (kind) {
             "move" -> "Move pointer to ${x / 10.0}%, ${y / 10.0}%"
-            "tap" -> "Tap at ${x / 10.0}%, ${y / 10.0}%"
+            "launch" -> "Open $value"
+            "hold" -> "Long press"
+            "tap" -> if (node != null) "Tap" else "Tap at ${x / 10.0}%, ${y / 10.0}%"
             "type" -> "Type “$value”"
             "scroll" -> "Scroll $value at ${x / 10.0}%, ${y / 10.0}%"
             else -> "Press $value"
         } + if (control.isBlank()) "" else " · $control"
 
     fun pointer() =
-        if (kind == "tap" || kind == "scroll") {
+        if (kind == "tap" || kind == "hold" || kind == "scroll") {
             listOf(
                 Mark(
                     "arrow",
@@ -112,8 +128,14 @@ data class Step(
 
 data class Plan(val answer: String, val marks: List<Mark> = emptyList(), val step: Step? = null)
 
-data class Frame(val target: String, val jpeg: ByteArray, val sample: IntArray) {
-    fun matches(other: Frame) = target == other.target && sample.contentEquals(other.sample)
+data class Frame(
+    val target: String,
+    val jpeg: ByteArray,
+    val sample: IntArray,
+    val controls: List<Control>? = null,
+) {
+    fun matches(other: Frame) =
+        target == other.target && controls == other.controls && sample.contentEquals(other.sample)
 }
 
 data class Request(
@@ -255,7 +277,7 @@ object Protocol {
         if (r.options.rules.isNotBlank()) appendLine("User preferences: ${r.options.rules}")
     }
 
-    private fun readObject(content: String): JsonObject {
+    internal fun readObject(content: String): JsonObject {
         require(content.length <= 12_000)
         val reader = JsonReader(content.reader()).apply { strictness = Strictness.STRICT }
         val obj = JsonParser.parseReader(reader).asJsonObject

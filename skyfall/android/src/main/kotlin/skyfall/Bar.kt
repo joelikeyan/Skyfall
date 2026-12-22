@@ -46,7 +46,7 @@ class Bar : Service(), Device {
     lateinit var session: Session
         private set
 
-    override val keys = setOf("back")
+    override val keys = setOf("back", "home", "recents")
 
     override fun onBind(intent: Intent?) = null
 
@@ -144,7 +144,10 @@ class Bar : Service(), Device {
                     y = dp(54)
                     softInputMode = LP.SOFT_INPUT_ADJUST_PAN
                 }
-        session = Session(scope, Ollama(), this, options(), ::render)
+        val runner = LoopbackRunner {
+            getSharedPreferences("local", MODE_PRIVATE).getString("pairing", "").orEmpty()
+        }
+        session = Session(scope, PhoneBrain(runner), this, options(), ::render)
         hud =
             stack().apply {
                 round(panel, 26, slot)
@@ -355,7 +358,13 @@ class Bar : Service(), Device {
         }
         ink.marks = s.marks
         ink.visibility = if (s.marks.isEmpty()) View.GONE else View.VISIBLE
-        connect.text = if (s.connected) "Disconnect" else "Connect"
+        val engine = session.options.engine
+        connect.text =
+            when {
+                engine == Engine.PHONE -> "On phone"
+                s.connected -> "Disconnect"
+                else -> "Connect"
+            }
         mode.text = s.mode.title
         mode.setTextColor(
             when (s.mode) {
@@ -373,9 +382,13 @@ class Bar : Service(), Device {
         for (i in 1 until strip.childCount) strip.getChildAt(i).visibility =
             if (folded) View.GONE else View.VISIBLE
         controls.visibility = if (folded) View.GONE else View.VISIBLE
-        prompt.text = s.message
+        val reply =
+            if (engine.cli != null)
+                "${engine.title} · ${s.message.ifBlank { if (s.connected) "Connected" else "Offline" }}"
+            else s.message
+        prompt.text = reply
         prompt.scrollTo(0, 0)
-        prompt.visibility = if (s.message.isBlank() || folded) View.GONE else View.VISIBLE
+        prompt.visibility = if (reply.isBlank() || folded) View.GONE else View.VISIBLE
         details.text = s.confirm?.preview().orEmpty()
         details.scrollTo(0, 0)
         details.visibility = if (s.confirm == null) View.GONE else View.VISIBLE
@@ -421,6 +434,7 @@ class Bar : Service(), Device {
             delay(230)
             return action(device)
         } finally {
+            device.releaseScreen()
             if (id == captureId && live === this) {
                 hud.visibility = View.VISIBLE
                 render(session.state)

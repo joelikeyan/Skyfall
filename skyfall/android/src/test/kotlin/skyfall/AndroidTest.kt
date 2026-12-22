@@ -2,8 +2,10 @@ package skyfall
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.view.*
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.*
 import io.github.joelikeyan.skyfall.R
 import java.io.File
@@ -94,6 +96,74 @@ class AndroidTest {
         check(ink.marks.isEmpty() && service.session.state.message == "Stopped")
         controller.destroy()
         check(Bar.live == null)
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun phoneSnapshotUsesControlsAndOmitsFieldContents() {
+        val screen = Rect(0, 0, 400, 800)
+        val field =
+            AccessibilityNodeInfo().apply {
+                setBoundsInScreen(Rect(40, 80, 360, 160))
+                isVisibleToUser = true
+                isEnabled = true
+                isEditable = true
+                isFocused = true
+                isClickable = true
+                hintText = "Search"
+                text = "private draft"
+            }
+        val observed = PhoneScreen.read(field, screen, "window").frame
+        check(observed.jpeg.isEmpty())
+        val node = observed.controls!!.single()
+        check(node.label == "Search" && node.box == Mark("box", 100, 100, 900, 200))
+        check(node.focused && node.editable && node.tap)
+        field.text = "another draft"
+        check(!observed.matches(PhoneScreen.read(field, screen, "window").frame))
+        field.isPassword = true
+        check(runCatching { PhoneScreen.read(field, screen, "window") }.exceptionOrNull() is Notice)
+    }
+
+    @Test
+    fun settingsKeepOllamaForUpgradesAndRequirePairingForAgents() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = app.getSharedPreferences("local", 0)
+        prefs.edit().clear().commit()
+        check(app.options().engine == Engine.PHONE)
+        prefs.edit().putString("model", "gemma3:12b").commit()
+        check(app.options().engine == Engine.OLLAMA)
+        val controller = Robolectric.buildActivity(Home::class.java).setup()
+        val home = controller.get()
+        val root = home.findViewById<ViewGroup>(android.R.id.content)
+        fun texts(v: View): List<TextView> =
+            when (v) {
+                is TextView -> listOf(v)
+                is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+                else -> emptyList()
+            }
+        val controls = texts(root)
+        fun click(label: String) =
+            check(controls.single { it.text.toString() == label }.performClick())
+        click("Codex")
+        click("Save preferences")
+        check(app.options().engine == Engine.OLLAMA)
+        val field =
+            controls.filterIsInstance<EditText>().single {
+                it.hint.toString() == "Phone runner pairing key"
+            }
+        field.setText("A".repeat(43))
+        click("Save preferences")
+        check(app.options().engine == Engine.CODEX)
+        click("On phone")
+        click("Save preferences")
+        check(app.options().engine == Engine.PHONE && prefs.getString("pairing", null) == "")
+        check(
+            app.assets.open("skyfall-phone.mjs").bufferedReader().use {
+                it.readText().contains("127.0.0.1")
+            }
+        )
+        controller.pause().stop().destroy()
+        prefs.edit().clear().commit()
     }
 
     private fun capture(view: View, width: Int, height: Int, name: String) {

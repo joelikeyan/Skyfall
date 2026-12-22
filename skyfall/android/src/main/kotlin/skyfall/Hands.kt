@@ -3,6 +3,8 @@ package skyfall
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
+import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Path
@@ -59,8 +61,22 @@ class Hands : AccessibilityService(), Screen {
         return "${root.packageName}/${root.windowId}/${getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds}"
     }
 
+    private var snapshot: PhoneScreen? = null
+
+    fun releaseScreen() {
+        snapshot = null
+    }
+
     override suspend fun observe(): Frame {
         val id = target()
+        if (Bar.live?.session?.options?.engine != Engine.OLLAMA) {
+            val root = rootInActiveWindow ?: throw Notice("No foreground app.")
+            val bounds = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+            val observation = PhoneScreen.read(root, bounds, id)
+            if (id != target()) throw Notice("App changed. Stopped.")
+            snapshot = observation
+            return observation.frame
+        }
         val bitmap =
             suspendCancellableCoroutine<Bitmap> { cont ->
                 takeScreenshot(
@@ -119,11 +135,52 @@ class Hands : AccessibilityService(), Screen {
         }
     }
 
+    // Only exact user-facing launcher names. Never run an arbitrary package, URI or intent.
+    private fun openLauncher(label: String): Boolean {
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val matches =
+            packageManager.queryIntentActivities(query, 0).filter {
+                it.activityInfo.exported &&
+                    it.loadLabel(packageManager).toString().trim().equals(label, true)
+            }
+        val entry =
+            matches.singleOrNull()?.activityInfo
+                ?: throw Notice(
+                    if (matches.isEmpty()) "No app named “$label”. Use its launcher name."
+                    else "Several apps match. Open the one you want manually."
+                )
+        startActivity(
+            Intent.makeMainActivity(ComponentName(entry.packageName, entry.name))
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                )
+        )
+        return true
+    }
+
     override suspend fun perform(action: Step, expectedTarget: String, pace: Pace) {
         if (expectedTarget != target()) throw Notice("App changed. Stopped.")
+        if (action.node != null) {
+            if (snapshot?.activate(action) != true) throw Notice("The app declined this control.")
+            return
+        }
+        if (
+            action.kind == "scroll" &&
+                action.x == 500 &&
+                action.y == 500 &&
+                snapshot?.scroll(action.value == "up") == true
+        )
+            return
         val ok =
             when (action.kind) {
-                "key" -> action.value == "back" && performGlobalAction(GLOBAL_ACTION_BACK)
+                "launch" -> openLauncher(action.value)
+                "key" ->
+                    when (action.value) {
+                        "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
+                        "home" -> performGlobalAction(GLOBAL_ACTION_HOME)
+                        "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+                        else -> false
+                    }
                 "type" -> {
                     val field = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     if (field == null || !field.isEditable || field.isPassword)

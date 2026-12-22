@@ -10,7 +10,7 @@ android {
         applicationId 'io.github.joelikeyan.skyfall'
         minSdk 31
         targetSdk 35
-        versionCode 4
+        versionCode 5
         versionName project.version
     }
     compileOptions {
