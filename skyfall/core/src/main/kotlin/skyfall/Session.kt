@@ -102,7 +102,7 @@ class Session(
     private val connectHint
         get() =
             if (options.engine.cli != null)
-                "Connect ${options.displayName} to the phone runner first."
+                "Connect ${options.displayName} in the floating bar first."
             else "Connect a local vision model so Skyfall can identify the target and its effect."
 
     fun connect() {

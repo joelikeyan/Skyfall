@@ -144,10 +144,7 @@ class Bar : Service(), Device {
                     y = dp(54)
                     softInputMode = LP.SOFT_INPUT_ADJUST_PAN
                 }
-        val runner = LoopbackRunner {
-            getSharedPreferences("local", MODE_PRIVATE).getString("pairing", "").orEmpty()
-        }
-        session = Session(scope, PhoneBrain(runner), this, options(), ::render)
+        session = Session(scope, PhoneBrain(EmbeddedLinux(this)), this, options(), ::render)
         hud =
             stack().apply {
                 round(panel, 26, slot)
@@ -425,6 +422,7 @@ class Bar : Service(), Device {
     }
 
     override suspend fun <T> withScreen(action: suspend (Screen) -> T): T {
+        if (SetupService.state.value.task != null) throw Notice("Finish agent setup first.")
         val device =
             Hands.live ?: throw Notice("Enable Skyfall screen tools under Accessibility first.")
         val id = ++captureId

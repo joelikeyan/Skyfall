@@ -9,6 +9,7 @@ import android.os.*
 import android.provider.Settings
 import android.view.*
 import android.widget.*
+import kotlinx.coroutines.*
 
 fun Context.options(): Options =
     getSharedPreferences("local", Context.MODE_PRIVATE).let {
@@ -23,6 +24,8 @@ fun Context.options(): Options =
     }
 
 class Home : Activity() {
+    private val ui = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var selected = Engine.PHONE
     private var awaitingOverlay = false
     private lateinit var start: TextView
     private lateinit var tools: TextView
@@ -90,68 +93,15 @@ class Home : Activity() {
             }
         settings = section
         val saved = options()
-        var selected = saved.engine
+        getSharedPreferences("local", MODE_PRIVATE).edit().remove("pairing").apply()
+        selected =
+            SetupService.state.value.takeIf { it.task != null }?.engine
+                ?: Engine.entries.firstOrNull { it.name == state?.getString("selection") }
+                ?: saved.engine
         section.add(label("Phone assistant", 19, snow, true))
         val description = label("", 14, mute)
         val model = field(saved.model, "Ollama model tag")
-        val pairing =
-            field(
-                    getSharedPreferences("local", MODE_PRIVATE).getString("pairing", "").orEmpty(),
-                    "Phone runner pairing key",
-                )
-                .apply {
-                    inputType =
-                        android.text.InputType.TYPE_CLASS_TEXT or
-                            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-                    isSaveEnabled = false
-                }
-        val setup = stack()
-        setup.add(
-            label(
-                "1   Install and sign in to the CLI in your phone’s Linux terminal. Use a dedicated profile without extra tools.",
-                14,
-                mute,
-            )
-        )
-        setup.add(
-            button("Save phone runner") {
-                startActivityForResult(
-                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/octet-stream"
-                        putExtra(Intent.EXTRA_TITLE, "skyfall-phone.mjs")
-                    },
-                    17,
-                )
-            },
-            h = 44,
-            top = 10,
-        )
-        setup.add(
-            label(
-                "2   Import the file in Buddy’s Files or another phone terminal with Node.js 20+. Run this in its folder.",
-                14,
-                mute,
-            ),
-            top = 10,
-        )
-        setup.add(
-            label("node skyfall-phone.mjs", 14, periwinkle).apply {
-                typeface = android.graphics.Typeface.MONOSPACE
-                setTextIsSelectable(true)
-            },
-            top = 8,
-        )
-        setup.add(
-            label(
-                "3   Keep it running. Paste its private key below, save, then tap Connect on the bar. Restarting the runner changes the key.",
-                14,
-                mute,
-            ),
-            top = 10,
-        )
-        setup.add(pairing, top = 10)
+        val setup = SetupPanel(this)
         val choices = mutableMapOf<Engine, TextView>()
         fun select(engine: Engine) {
             selected = engine
@@ -161,7 +111,7 @@ class Home : Activity() {
                 view.setTextColor(if (view.isSelected) night else snow)
             }
             model.visibility = if (engine == Engine.OLLAMA) View.VISIBLE else View.GONE
-            setup.visibility = if (engine.cli != null) View.VISIBLE else View.GONE
+            setup.show(engine, SetupService.state.value)
             description.text =
                 when (engine) {
                     Engine.PHONE ->
@@ -172,7 +122,7 @@ class Home : Activity() {
                         val name =
                             if (engine == Engine.ANTIGRAVITY) "Gemini via Antigravity"
                             else engine.title
-                        "$name · Uses your signed-in ${engine.cli} CLI. Your provider can receive prompts, instructions, previous steps and visible screen text in Guide and Act. Plan limits or charges may apply."
+                        "$name · Your provider receives prompts and instructions. Guide and Act also share visible screen text and step history. Plan limits or charges may apply."
                     }
                 }
         }
@@ -192,7 +142,15 @@ class Home : Activity() {
         }
         section.add(description, top = 12)
         section.add(model, top = 12)
-        section.add(setup, top = 12)
+        section.add(setup.view, top = 12)
+        ui.launch {
+            SetupService.state.collect { progress ->
+                choices.values.forEach { it.isEnabled = progress.task == null }
+                if (progress.task != null && progress.engine != null && progress.engine != selected)
+                    select(progress.engine)
+                else setup.show(selected, progress)
+            }
+        }
         select(selected)
         section.add(label("Custom instructions", 14, mute, true), top = 16)
         val rules = field(saved.rules, "How should Skyfall help?", false)
@@ -239,15 +197,14 @@ class Home : Activity() {
                         selected,
                     )
                 try {
-                    val key = if (selected.cli != null) pairing.text.toString().trim() else ""
-                    require(selected.cli == null || LoopbackRunner.validPairing(key)) {
-                        "Paste the 43-character key from the phone runner."
+                    require(SetupService.state.value.task == null) { "Finish agent setup first." }
+                    require(selected.cli == null || EmbeddedLinux(this).connected(selected)) {
+                        "Install and sign in to ${selected.title} first."
                     }
                     opts.validate()
                     getSharedPreferences("local", MODE_PRIVATE)
                         .edit()
                         .putString("engine", selected.name)
-                        .putString("pairing", key)
                         .putString("model", opts.model)
                         .putString("rules", opts.rules)
                         .putString("pace", pace.name)
@@ -283,24 +240,18 @@ class Home : Activity() {
             ),
             top = 22,
         )
-        if (intent.getBooleanExtra("settings", false)) openSettings()
+        if (intent.getBooleanExtra("settings", false) || SetupService.state.value.task != null)
+            openSettings()
     }
 
-    @Deprecated("Uses the platform document picker")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 17 || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        val result =
-            try {
-                assets.open("skyfall-phone.mjs").use { input ->
-                    checkNotNull(contentResolver.openOutputStream(uri)).use { input.copyTo(it) }
-                }
-                "Runner saved"
-            } catch (_: Exception) {
-                "Couldn’t save the runner. Try a different folder."
-            }
-        Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("selection", selected.name)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        ui.cancel()
+        super.onDestroy()
     }
 
     private fun openSettings() {
@@ -310,7 +261,8 @@ class Home : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("settings", false)) openSettings()
+        if (intent.getBooleanExtra("settings", false) || SetupService.state.value.task != null)
+            openSettings()
     }
 
     private fun refresh() {

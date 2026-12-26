@@ -1,4 +1,4 @@
-# Skyfall 0.3.0
+# Skyfall 0.4.0
 
 [![Skyfall over a moonlit lake during a meteor shower](brand/skyfall.png)](https://github.com/joelikeyan/Skyfall)
 
@@ -6,7 +6,7 @@
 
 ## Try ink on a Pixel first
 
-1. Install the **Skyfall Android test APK** on Android 12 or newer. The app ID is `io.github.joelikeyan.skyfall`.
+1. Install the **Skyfall Android test APK** on an ARM64 phone running Android 12 or newer. The app ID is `io.github.joelikeyan.skyfall`.
 2. Open Skyfall and tap **Tap here** through the yellow ink. A counter confirms that the underlying control received the tap. This screen works without permissions.
 3. Choose **Enable floating bar**, select Skyfall in Android settings, and allow display over other apps. Return to Skyfall. Use **Start floating bar** if needed. Allow notifications if you want a Close action in the notification shade.
 4. Open a harmless app. Tap **Ink** to draw an arrow, box, underline and label. Tap Ink again to clear. Drag the shooting star to move the bar. Tap it to collapse or expand. Use **×** to close it.
@@ -31,22 +31,23 @@ New Android installs start with **On phone**. If you previously saved an Ollama 
 
 ## Use a signed-in phone agent
 
-The floating bar stays in Skyfall. A separate terminal on the **same phone** runs the CLI. Skyfall includes the [runner](android/src/main/assets/skyfall-phone.mjs). It does not bundle a Linux distribution, intercept login codes or import accounts. An internet connection and access to the provider may be required. Usage counts against the CLI’s configured plan or API account. Check billing before connecting.
+Skyfall includes Alpine Linux and the Android ARM64 runtime. The first installation of each agent downloads Linux packages and the official CLI over HTTPS. Allow at least 1 GB of free space per installation and use Wi-Fi. You can keep several providers installed. Each uses its own private directory and account.
 
-1. In a trusted phone Linux environment with Node.js 20 or newer, install the CLI and sign in using its own interface. Verify it answers a simple request in that terminal. [Buddy’s setup guide](https://github.com/ghorbelhamdi/buddy-android/blob/main/docs/GUIDE.md) explains its built-in Linux and CLI setup. Use a dedicated profile with unrelated tools, MCP servers, hooks and other phone automation disabled.
-2. In Skyfall’s **Phone assistant** settings, choose the same provider and tap **Save phone runner**. Save the file as `skyfall-phone.mjs`. It contains no credentials.
-3. In Buddy, use **Files → Workspace → Upload files** to import the file. Open **Sessions → Terminal** and run `node /root/.buddy/work/skyfall-phone.mjs` if saved at the workspace root. In another terminal, run `node skyfall-phone.mjs` from the folder containing the file. Confirm the terminal lists the CLI you chose.
-4. Paste the private pairing key into Skyfall, select **Save preferences** and tap **Connect** on the bar. Keep the terminal running. Connection checks pairing and CLI availability. Try “What is 7 times 8?” in **Text** to test the account before sharing a screen.
-5. In a harmless app, try “Which options are visible here?” in **Guide** and “Tap the search field and type hello” in **Act**. Supervise actions. Tap **Stop** to cancel the current task. **Disconnect** ends the bar connection. Ctrl+C in the terminal stops the runner. A restart generates a new key. Saving **On phone** or **Ollama** clears the saved key.
+1. In **Phone assistant**, choose your provider and tap **Install**. Wait for the CLI startup check. You can cancel and retry.
+2. Tap **Sign in** and **Open browser**. Complete authorization on the provider’s site and return to Skyfall. Browser sign-in needs neither screen access nor the floating bar.
+3. Once signed in, tap **Save preferences**. Start the floating bar, tap **Connect** and try “What is 7 times 8?” in **Text**.
+4. For phone control, enable **Skyfall screen tools**. Try “What options are visible?” in **Guide** or “Tap the search field and type hello” in **Act** in a harmless app.
 
-| Skyfall option | Executable | Reply format |
+| Selection | Bundled installer targets | How to sign in |
 | --- | --- | --- |
-| Codex | `codex exec` | JSON agent message |
-| OpenCode | `opencode run` | JSON text event |
-| Antigravity (Gemini) | `agy -p` | Stream JSON result |
-| Grok | `grok -p` | Streaming messages result |
+| Codex | OpenAI Codex 0.180.0 | Use the device code with ChatGPT. Enable device-code login in your account if required. |
+| OpenCode | OpenCode 2.6.7 | Authorize the OpenCode account with the displayed device code. |
+| Antigravity | Google Antigravity 1.6.4 for Gemini | Sign in with Google, paste the one-time authorization code in Skyfall and tap **Finish sign-in**. |
+| Grok | xAI Grok 1.0.116 | Confirm the device code on the xAI site. |
 
-**Data sharing** · Skyfall sends your prompt, instructions and prior task steps to the CLI. Guide and Act also send visible labels and control states. The CLI may forward them to its provider or retain its own history. The phone runner receives no screenshot, Android handle or clipboard. Close sensitive apps before use. This is a separate privacy choice from using local Ollama.
+**Accounts and privacy** · Provider access, plan limits and charges apply. The CLI receives prompts, instructions and previous task steps. Guide and Act also send visible labels and control states. The provider may process this data online and the CLI may keep its own history. Keep private content out of prompts and close sensitive screens. Use **On phone** for offline control.
+
+**Stop** cancels the task. **Disconnect** keeps the installation. **Remove from phone** asks before deleting that agent’s Linux directory, local history and saved sign-in. It leaves the provider account and other agents in place. To revoke a provider session, use the provider’s account settings. Upgrading from 0.3 requires a fresh sign-in inside Skyfall. You can stop the old external runner.
 
 ## Try ink on Windows
 
@@ -121,7 +122,7 @@ The shortcuts `@ff demo`, `@ff clear`, `@ff status`, `@ff time`, `@ff stop` and 
 
 ### Privacy and device checks
 
-Skyfall connects only to loopback and declines HTTP redirects. Its Ollama adapter rejects known cloud tags and remote metadata. Skyfall keeps images and current step data in memory. App-private preferences store your configuration and any active runner pairing key. Use a trusted Ollama installation and keep prompts and rules free of secrets. For extra protection disable Ollama cloud features with `OLLAMA_NO_CLOUD=1` before starting Ollama. The model server, OS, voice engines and keyboard have their own policies.
+The Ollama adapter uses loopback, declines HTTP redirects and rejects known cloud tags and remote metadata. Skyfall keeps images and current step data in memory. App-private preferences store your configuration. The optional signed-in agents use the internet and have separate storage as described above. Use a trusted Ollama installation and keep prompts and rules free of secrets. For extra protection disable Ollama cloud features with `OLLAMA_NO_CLOUD=1` before starting Ollama. The model server, OS, voice engines and keyboard have their own policies.
 
 For a first Ollama test, try “What is 7 times 8?” in Text. Open an empty editor, switch to Guide and ask “Point to the typing area.” Focus the empty text area, select Act and enter `Type "Hello"`. Check that the text appears without a confirmation or a trailing Enter. Try **Stop** during a longer task. Test voice only after typing works.
 
@@ -138,6 +139,6 @@ Use JDK 21 and Android SDK Platform 35 with Build Tools 35.0.0. Set `ANDROID_HOM
 
 Use a Temurin Windows x64 JRE ZIP with one top-level directory. Omitting `windowsRuntime` produces a smaller download that requires Java 21 on PATH. Build outputs are in `android/build/outputs/apk/debug` and `windows/build/distributions`. Rendered test screens are in each platform's `build/previews` directory.
 
-On Linux with Node.js 20+, run `./gradlew :core:checkPhoneRunner` for the optional Kotlin-to-Node integration check with synthetic CLI replies. See the [Android implementation notes](phone/ANDROID.md).
+The ARM64 runtime is included in the source tree. Its [rebuild instructions](android/runtime/README.md) cover native dependencies and licensing. See the [Android implementation notes](phone/ANDROID.md).
 
 The shared Kotlin code in `core` handles the Ollama protocol, natural-language routing, validation, confirmation of irreversible steps, cancellation and verification. The Android and Windows modules supply their own interface, capture, input and speech adapters. See [the notices](NOTICE.md) for attribution.

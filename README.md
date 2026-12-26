@@ -10,7 +10,7 @@
 
 On Android, choose **On phone**, start the bar and enable **Skyfall screen tools**. Try **“Read the screen”** in Guide, then **“Open Calculator”** in Act. You can tap visible controls, long press, type, scroll or go Home without root, ADB, an account or a computer.
 
-For open-ended tasks, choose **Codex**, **OpenCode**, **Antigravity** (Gemini) or **Grok**. These options need a signed-in CLI and the included runner in a Linux terminal on the phone. The provider can receive prompts and visible screen text. [Set up a phone agent](skyfall/README.md#use-a-signed-in-phone-agent) · [Android design and findings](skyfall/phone/ANDROID.md)
+For open-ended tasks, choose **Codex**, **OpenCode**, **Antigravity** (Gemini) or **Grok**. The ARM64 APK includes Linux. Tap **Install**, then **Sign in** inside Skyfall and approve access in your browser. Each CLI uses your own provider account. No companion app or terminal is required. The provider can receive prompts and visible screen text. [Set up a phone agent](skyfall/README.md#use-a-signed-in-phone-agent) · [Android design and findings](skyfall/phone/ANDROID.md)
 
 ## Try the ink offline
 

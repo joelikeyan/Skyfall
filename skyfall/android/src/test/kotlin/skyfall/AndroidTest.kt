@@ -125,12 +125,12 @@ class AndroidTest {
     }
 
     @Test
-    fun settingsKeepOllamaForUpgradesAndRequirePairingForAgents() {
+    fun settingsKeepOllamaAndOfferEmbeddedAgentsWithoutKeys() {
         val app = RuntimeEnvironment.getApplication()
         val prefs = app.getSharedPreferences("local", 0)
         prefs.edit().clear().commit()
         check(app.options().engine == Engine.PHONE)
-        prefs.edit().putString("model", "gemma3:12b").commit()
+        prefs.edit().putString("model", "gemma3:12b").putString("pairing", "legacy").commit()
         check(app.options().engine == Engine.OLLAMA)
         val controller = Robolectric.buildActivity(Home::class.java).setup()
         val home = controller.get()
@@ -147,23 +147,97 @@ class AndroidTest {
         click("Codex")
         click("Save preferences")
         check(app.options().engine == Engine.OLLAMA)
-        val field =
-            controls.filterIsInstance<EditText>().single {
-                it.hint.toString() == "Phone runner pairing key"
+        check(!prefs.contains("pairing"))
+        check(
+            controls.none {
+                it.text.contains("runner", true) || it.hint?.contains("pairing", true) == true
             }
-        field.setText("A".repeat(43))
+        )
+        for (agent in Engine.entries.filter { it.cli != null }) {
+            click(agent.title)
+            check(controls.single { it.text == "Install ${agent.title}" }.isShown)
+        }
+        click("Codex")
+        capture(root, 824, 1784, "agent-home")
+        val scroll = root.getChildAt(0) as ScrollView
+        val section = (scroll.getChildAt(0) as LinearLayout).getChildAt(4)
+        scroll.scrollTo(0, section.top - 24)
+        capture(root, 824, 1784, "agent-setup")
+        click("Install Codex")
+        val request = Shadows.shadowOf(app).nextStartedService
+        check(request.component?.className == SetupService::class.java.name)
+        check(request.action == "INSTALL" && request.getStringExtra("engine") == "CODEX")
+        val linux = EmbeddedLinux(app)
+        val dir = File(app.noBackupFilesDir, "linux-codex")
+        dir.mkdirs()
+        check(linux.installed(Engine.CODEX) && !linux.connected(Engine.CODEX))
+        click("Codex")
+        check(controls.single { it.text == "Sign in to Codex" }.isShown)
+        click("Sign in to Codex")
+        val authorization = Shadows.shadowOf(app).nextStartedService
+        check(authorization.action == "LOGIN" && authorization.getStringExtra("engine") == "CODEX")
+        File(app.noBackupFilesDir, "connected-codex").createNewFile()
         click("Save preferences")
         check(app.options().engine == Engine.CODEX)
         click("On phone")
         click("Save preferences")
-        check(app.options().engine == Engine.PHONE && prefs.getString("pairing", null) == "")
-        check(
-            app.assets.open("skyfall-phone.mjs").bufferedReader().use {
-                it.readText().contains("127.0.0.1")
-            }
-        )
+        check(app.options().engine == Engine.PHONE)
+        kotlinx.coroutines.runBlocking { linux.remove(Engine.CODEX) }
+        check(!linux.installed(Engine.CODEX))
         controller.pause().stop().destroy()
         prefs.edit().clear().commit()
+    }
+
+    @Test
+    fun signInPanelProtectsAndClearsTransientCodes() {
+        val controller = Robolectric.buildActivity(Home::class.java).setup()
+        val home = controller.get()
+        val panel = SetupPanel(home)
+        val entry =
+            (0 until panel.view.childCount)
+                .map { panel.view.getChildAt(it) }
+                .filterIsInstance<EditText>()
+                .single()
+        fun secured() = home.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        val state =
+            SetupState(
+                Engine.ANTIGRAVITY,
+                SetupTask.LOGIN,
+                "Sign in",
+                LoginPage("https://accounts.google.com/o/oauth2/auth?state=test", null),
+            )
+        panel.show(Engine.ANTIGRAVITY, state)
+        check(secured() && entry.visibility == View.VISIBLE && !entry.isSaveEnabled)
+        entry.setText("fake-code")
+        panel.show(Engine.ANTIGRAVITY, SetupState())
+        check(!secured() && entry.visibility == View.GONE && entry.text.isEmpty())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun bundledImageExtractsOfflineAndRejectsDamage() {
+        val app = RuntimeEnvironment.getApplication()
+        val bytes = app.assets.open(Alpine.asset).use { it.readBytes() }
+        val target = File(app.cacheDir, "test-linux")
+        try {
+            Alpine.unpack(bytes, target)
+            check(File(target, "bin/busybox").canExecute())
+            check(File(target, "etc/alpine-release").readText().trim() == "3.24.2")
+            check(
+                java.nio.file.Files.readSymbolicLink(File(target, "bin/sh").toPath()).toString() ==
+                    "/bin/busybox"
+            )
+            val repos = File(target, "etc/apk/repositories").readLines()
+            check(
+                repos.size == 2 &&
+                    repos.all { it.startsWith("https://dl-cdn.alpinelinux.org/alpine/v3.24/") }
+            )
+        } finally {
+            Alpine.discard(target)
+        }
+        bytes[1] = 0
+        check(runCatching { Alpine.unpack(bytes, target) }.exceptionOrNull() is Notice)
+        check(!target.exists())
     }
 
     private fun capture(view: View, width: Int, height: Int, name: String) {

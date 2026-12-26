@@ -7,10 +7,3 @@ dependencies {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies { testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1' }
-
-// Optional on Linux hosts. Uses local mock CLIs only.
-tasks.register('checkPhoneRunner', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'skyfall.RunnerCheck'
-}

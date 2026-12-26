@@ -53,6 +53,7 @@ class Hands : AccessibilityService(), Screen {
     }
 
     private fun target(): String {
+        if (SetupService.state.value.task != null) throw Notice("Finish agent setup first.")
         if (getSystemService(KeyguardManager::class.java).isDeviceLocked)
             throw Notice("Unlock the phone first.")
         val root = rootInActiveWindow ?: throw Notice("Open a visible app and try again.")

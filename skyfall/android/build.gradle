@@ -10,12 +10,16 @@ android {
         applicationId 'io.github.joelikeyan.skyfall'
         minSdk 31
         targetSdk 35
-        versionCode 5
+        versionCode 6
         versionName project.version
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging.jniLibs {
+        useLegacyPackaging = true
+        keepDebugSymbols += ["**/libproot*.so", "**/libtalloc.so", "**/libandroid-shmem.so"]
     }
     lint { abortOnError true }
 }
@@ -39,9 +43,18 @@ dependencies {
 }
 
 // Package the same license and contributor notices as the source and desktop build.
+// Keep the exact source tarballs. Android strips .gz suffixes from standalone assets.
+def runtimeSources = tasks.register('runtimeSources', Zip) {
+    from('runtime') { exclude 'build/**' }
+    archiveFileName = 'sources.zip'
+    destinationDirectory = layout.buildDirectory.dir('runtime')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
 def creditAssets = layout.buildDirectory.dir('generated/credits')
 def stageNotices = tasks.register('stageNotices', Sync) {
     from(rootProject.projectDir) { include 'LICENSE', 'NOTICE.md', 'APACHE-2.0.txt' }
+    from(runtimeSources) { into 'linux' }
     into(creditAssets)
 }
 android.sourceSets.main.assets.srcDir(creditAssets)
