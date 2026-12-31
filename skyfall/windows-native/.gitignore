@@ -1,0 +1,8 @@
+*.exe
+*.pdb
+*.log
+*.txt
+*.jpg
+/*.png
+!/icon.png
+!/meteor_shower.png
