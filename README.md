@@ -1,6 +1,20 @@
 # Skyfall
 
-[![Skyfall over a moonlit lake during a meteor shower](skyfall/brand/skyfall.png)](https://github.com/joelikeyan/Skyfall)
+[![Skyfall over a moonlit lake during a meteor shower](skyfall/windows-native/meteor_shower.png)](skyfall/windows-native/)
+
+## Current projects
+
+**[Windows 0.8.0](skyfall/windows-native/)** is the standalone desktop assistant. Ask in plain language, by voice or text, to work in a Windows app. Skyfall reads the selected window, asks a local model for the next step, uses Windows input and checks the result. A blue and violet border shows an active task. Amber means a step needs review. Move the mouse while the border is blue or press the stop shortcut displayed on screen to take over.
+
+Build with PowerShell from `skyfall/windows-native` using `.\Build.ps1`, then start `.\Skyfall.exe`. With Computer open, press **Ctrl + Alt + Space** in the target app to preview it. Choose a local Ollama vision model. [Windows setup](skyfall/windows-native/README.md) · [Control preview](skyfall/windows-native/docs/Glow.png) · [Verification](skyfall/windows-native/TESTING.md)
+
+**[Android 0.6.1 preview](ANDROID-0.6.md)** opens a chat and coding workspace adapted from Buddy. It builds independently with Gradle. Windows and Android use separate controls and settings. They can use the same local Ollama model on a reachable server. Text requests can be copied between devices manually. Chats, screenshots and action approvals do not sync.
+
+The Android source and the Windows desktop source build separately. The earlier Kotlin desktop module remains in `skyfall/windows`.
+
+## Earlier 0.4.0 tools and instructions
+
+The guide below describes the original ink interface. Use the setup links above for the current projects.
 
 **A local AI assistant for Android and Windows by [Joe (@joelikeyan)](https://github.com/joelikeyan).** Type or speak a request to draw over an app, explain the screen or get work done. Android can work entirely on the phone. Both platforms support local Ollama.
 

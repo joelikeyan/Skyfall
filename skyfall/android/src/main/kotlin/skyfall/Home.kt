@@ -20,6 +20,7 @@ fun Context.options(): Options =
             it.getBoolean("speak", false),
             Engine.entries.firstOrNull { engine -> engine.name == it.getString("engine", null) }
                 ?: if (it.contains("model")) Engine.OLLAMA else Engine.PHONE,
+            it.getBoolean("windowsOllama", false),
         )
     }
 
@@ -59,7 +60,28 @@ class Home : Activity() {
             }
         header.add(status, -2)
         content.add(header)
-        content.add(Practice(this), h = 202, top = 24)
+        content.add(Practice(this), h = 182, top = 18)
+        val workspace = stack().apply {
+            round(panel, 24, slot)
+            pad(16)
+            add(label("Agent workspace", 19, snow, true))
+            add(label("Start a chat or bring a team together. For phone control, choose Skyfall assistant in Accessibility.", 14, mute), top = 4)
+            add(button("Open chats", periwinkle) {
+                startActivity(Intent(this@Home, app.buddy.assistant.MainActivity::class.java))
+            }, h = 48, top = 14)
+            val links = stack(true)
+            fun link(name: String, screen: Class<*>) {
+                links.add(button(name) {
+                    startActivity(Intent(this@Home, screen))
+                }, w = 0, h = 48, weight = 1f, left = if (links.childCount == 0) 0 else 6)
+            }
+            link("Files", app.buddy.assistant.FilesActivity::class.java)
+            link("Routines", app.buddy.assistant.RoutinesActivity::class.java)
+            link("Schedule", app.buddy.assistant.SchedulesActivity::class.java)
+            add(links, top = 8)
+        }
+        content.add(workspace, top = 16)
+        content.add(label("Quick tools", 19, snow, true), top = 22)
         start =
             button("", periwinkle) {
                 if (Bar.live != null) {
@@ -101,6 +123,15 @@ class Home : Activity() {
         section.add(label("Phone assistant", 19, snow, true))
         val description = label("", 14, mute)
         val model = field(saved.model, "Ollama model tag")
+        val windows = CheckBox(this).apply {
+            text = "Use Windows Ollama · 172.18.112.1:11434"
+            setTextColor(snow)
+            isChecked = saved.windowsOllama
+            setOnCheckedChangeListener { _, enabled ->
+                if (enabled && model.text.toString() == Options().model)
+                    model.setText("skyfall-qwen3vl-iq4:latest")
+            }
+        }
         val setup = SetupPanel(this)
         val choices = mutableMapOf<Engine, TextView>()
         fun select(engine: Engine) {
@@ -111,13 +142,14 @@ class Home : Activity() {
                 view.setTextColor(if (view.isSelected) night else snow)
             }
             model.visibility = if (engine == Engine.OLLAMA) View.VISIBLE else View.GONE
+            windows.visibility = model.visibility
             setup.show(engine, SetupService.state.value)
             description.text =
                 when (engine) {
                     Engine.PHONE ->
                         "Offline · Read, point, tap, hold, scroll and type using visible controls. No account or computer needed."
                     Engine.OLLAMA ->
-                        "Your local model receives screenshots in Guide and Act. For USB, run adb reverse tcp:11434 tcp:11434 on your laptop."
+                        "Guide and Act send screenshots over HTTP. Leave Windows off for localhost. Only select Windows on a trusted network after checking the address."
                     else -> {
                         val name =
                             if (engine == Engine.ANTIGRAVITY) "Gemini via Antigravity"
@@ -142,6 +174,7 @@ class Home : Activity() {
         }
         section.add(description, top = 12)
         section.add(model, top = 12)
+        section.add(windows, top = 6)
         section.add(setup.view, top = 12)
         ui.launch {
             SetupService.state.collect { progress ->
@@ -181,7 +214,7 @@ class Home : Activity() {
         section.add(speeds, top = 8)
         val speak =
             CheckBox(this).apply {
-                setText(io.github.joelikeyan.skyfall.R.string.offline_voice)
+                setText(app.buddy.assistant.R.string.offline_voice)
                 isChecked = saved.speak
                 textSize = 14f
             }
@@ -195,6 +228,7 @@ class Home : Activity() {
                         pace,
                         speak.isChecked,
                         selected,
+                        windows.isChecked,
                     )
                 try {
                     require(SetupService.state.value.task == null) { "Finish agent setup first." }
@@ -206,6 +240,7 @@ class Home : Activity() {
                         .edit()
                         .putString("engine", selected.name)
                         .putString("model", opts.model)
+                        .putBoolean("windowsOllama", opts.windowsOllama)
                         .putString("rules", opts.rules)
                         .putString("pace", pace.name)
                         .putBoolean("speak", opts.speak)
@@ -272,7 +307,7 @@ class Home : Activity() {
             if (running) "Close floating bar"
             else if (Settings.canDrawOverlays(this)) "Start floating bar" else "Enable floating bar"
         tools.text =
-            if (Hands.live != null) "Manage screen access" else "Open accessibility settings"
+            if (Hands.live != null) "Skyfall screen tools connected · Manage" else "Enable Skyfall screen tools for the bar"
     }
 
     private fun startBar() {

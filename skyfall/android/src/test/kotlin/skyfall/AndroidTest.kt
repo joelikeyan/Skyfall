@@ -7,7 +7,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.view.*
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.*
-import io.github.joelikeyan.skyfall.R
+import app.buddy.assistant.R
 import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,8 +17,20 @@ import org.robolectric.shadows.ShadowSettings
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w412dp-h892dp-xhdpi")
+@Config(qualifiers = "w412dp-h892dp-xhdpi", application = android.app.Application::class, sdk = [35])
 class AndroidTest {
+    @Test
+    fun workspaceIsTheOnlyLauncher() {
+        val app = RuntimeEnvironment.getApplication()
+        val pm = app.packageManager
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN)
+            .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+            .setPackage(app.packageName)
+        val entries = pm.queryIntentActivities(intent, 0)
+        check(entries.single().activityInfo.name == "app.buddy.assistant.MainActivity")
+        check(pm.resolveContentProvider(app.packageName + ".helper", 0)?.packageName == app.packageName)
+        check(pm.resolveContentProvider("app.buddy.assistant.helper", 0) == null)
+    }
     @Test
     @Config(sdk = [35])
     fun launcherAndNotificationUseTheMeteorMark() {
@@ -160,7 +172,7 @@ class AndroidTest {
         click("Codex")
         capture(root, 824, 1784, "agent-home")
         val scroll = root.getChildAt(0) as ScrollView
-        val section = (scroll.getChildAt(0) as LinearLayout).getChildAt(4)
+        val section = (scroll.getChildAt(0) as LinearLayout).getChildAt(6)
         scroll.scrollTo(0, section.top - 24)
         capture(root, 824, 1784, "agent-setup")
         click("Install Codex")
@@ -224,8 +236,8 @@ class AndroidTest {
             check(File(target, "bin/busybox").canExecute())
             check(File(target, "etc/alpine-release").readText().trim() == "3.24.2")
             check(
-                java.nio.file.Files.readSymbolicLink(File(target, "bin/sh").toPath()).toString() ==
-                    "/bin/busybox"
+                java.nio.file.Files.readSymbolicLink(File(target, "bin/sh").toPath()) ==
+                    java.nio.file.Paths.get("/bin/busybox")
             )
             val repos = File(target, "etc/apk/repositories").readLines()
             check(

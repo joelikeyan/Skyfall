@@ -2,7 +2,7 @@ package skyfall
 
 import android.app.*
 import android.content.Intent
-import io.github.joelikeyan.skyfall.R
+import app.buddy.assistant.R
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
