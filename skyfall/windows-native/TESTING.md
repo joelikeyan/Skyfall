@@ -1,6 +1,22 @@
-# Windows 0.9.3 verification
+# Windows 0.9.5 verification
 
 These are supervised observations on one unlocked x64 Windows desktop with local Ollama and `skyfall-qwen3vl-iq4:latest` (Qwen3 VL 8B). Test builds can restrict the production control loop to selected windows. The release excludes the harness. The images in [docs](docs/) show generated examples.
+
+## Opening installed games and apps in 0.9.5
+
+| Check | Evidence and limits |
+| --- | --- |
+| Existing copy through Xbox | In the 0.9.4 trial, “Go to the Xbox app and install Halo Infinite” reused an open game page, verified Play and launched the game. The first matching window took 19.1 s across three steps, with zero Skyfall reviews. The game later exited while loading. |
+| Direct Windows activation | “Open the app Halo Infinite” took 13.6 s to the initial window, with one step and zero reviews. That run also exited during startup. These times measure the early window signal only. |
+| Retry with more graphics memory | The Skyfall preset occupied about 5 GiB of GPU memory. After a manual cache release via local Ollama, the same direct request detected a window in 12.9 s, with zero reviews. The game reached its own **Press Enter to Play** screen roughly 105 seconds after the request and stayed open for over five minutes. This observation does not establish the cause of the earlier exits. |
+| Follow-up changes | Version 0.9.5 defers model loading, requests the same cache release when launching a new package or Xbox game, shows a passive waiting badge, distinguishes a window from a playable menu and watches for early exits. The running-package check matched the live game. The cache filter, splash handoff, delayed exit, install eligibility and status checks were exercised with synthetic data. A fresh end-to-end 0.9.5 game launch and a real new game installation remain unverified. |
+
+### Repeating the checks
+
+- Run `SkyfallQA.exe --policy` for synthetic launch, installation, progress, refusal and stale-target checks. These tests do not install games. A lookup, stop clause or model-suggested title cannot grant installation.
+- Use `SkyfallQA.exe --catalog "Halo Infinite"` for a read-only installed-name match. It returns a yes/no result in `launcher-check.txt` without opening the game. Add `--running` to require a live window belonging to that package. This mode does not activate, capture or control the window.
+- For a supervised live check on a PC where the title is already installed, use **Computer → Auto** and request “Go to the Xbox app and install Halo Infinite.” Verify the separate game window independently. Look for zero Skyfall reviews and the recorded Play step. A listing, Play button or launcher splash alone is insufficient.
+- Validate a fresh installation separately only for an explicitly requested free or owned title. Confirm the exact game, edition, button, observed download status and absence of repeated submissions. The release cannot make platform setup decisions.
 
 ## Xbox game lookup in 0.9.3
 

@@ -263,12 +263,11 @@ static partial class Computer {
         ((InvokePattern)action).Invoke();
         return true;
     }
-    // Last stage is deliberately read-only. Require the selected Details tab,
-    // the requested title, and one visible primary control in its header.
+    // Read the selected Details tab, title and single primary control together.
     static XboxPage Detail(Target w,string game){
         var bounds=XboxBounds(w);
         var root=AutomationElement.FromHandle(w.Handle);
-        var match=new OrCondition(XboxCatalog.Actions.Concat(new[]{game,"You own this","Details"})
+        var match=new OrCondition(XboxCatalog.Actions.Concat(XboxCatalog.FreeLabels).Concat(new[]{game,"You own this","Details"})
             .Select(label=>(Condition)new PropertyCondition(AutomationElement.NameProperty,label,PropertyConditionFlags.IgnoreCase)).ToArray());
         var controls=new List<ControlInfo>();bool details=false;
         foreach(AutomationElement e in root.FindAll(TreeScope.Descendants,match)){
@@ -288,22 +287,106 @@ static partial class Computer {
         }
         return details&&XboxBounds(w)==bounds?XboxCatalog.Describe(game,controls):null;
     }
-    internal static XboxPage ReadGame(Target w,string game,CancellationToken token){
+    internal static XboxPage ReadGame(Target w,string game,CancellationToken token,bool alreadyOpen=false){
         XboxPage previous=null;
         for(int i=0;i<13;i++){
             token.ThrowIfCancellationRequested();
-            Thread.Sleep(i==0?360:230);
+            Thread.Sleep(i==0?(alreadyOpen?80:360):230);
             if(GetForegroundWindow()!=w.Handle){previous=null;continue;}
             XboxPage seen=null;
             try{seen=Detail(w,game);}catch(ElementNotAvailableException){}
-            if(seen!=null&&previous!=null&&seen.Message==previous.Message&&seen.Header==previous.Header)return seen;
+            if(seen==null&&alreadyOpen)return null;
+            if(seen!=null&&seen.Same(previous))return seen;
             previous=seen;
         }
         return null;
     }
+    // Invoke the verified Xbox button once. No coordinates, Enter fallback,
+    // retries, or input of any kind in the newly started application.
+    internal static void InvokeGame(Target w,XboxPage page,TaskWindows request,PointerLease pointer,CancellationToken ct){
+        pointer.Check(ct);
+        var bounds=XboxBounds(w);
+        if((!page.Playable(request.LaunchTitle)&&!page.CanInstall(request))||!page.Same(Detail(w,request.LaunchTitle)))
+            throw new InvalidOperationException("The Xbox game or button changed. I stopped before pressing it.");
+        var buttons=AutomationElement.FromHandle(w.Handle).FindAll(TreeScope.Descendants,new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty,page.Action)));
+        var hits=buttons.Cast<AutomationElement>().Where(e=>VisibleXboxControl(e)&&AreaOf(e)==page.Button).ToList();
+        object invoke;
+        if(hits.Count!=1||!hits[0].TryGetCurrentPattern(InvokePattern.Pattern,out invoke))
+            throw new InvalidOperationException("I couldn’t verify the "+page.Action+" control. I left the game page open.");
+        var button=hits[0];
+        if(!VisibleXboxControl(button)||button.Current.Name!=page.Action||AreaOf(button)!=page.Button)
+            throw new InvalidOperationException("Xbox changed. No button pressed.");
+        XboxInput(w,bounds,At(page.Button,500,500),button.Current.ProcessId,pointer,ct);
+        ((InvokePattern)invoke).Invoke();
+    }
+    internal static Target GameWindow(string game,string id=null,uint pid=0,bool minimized=false){
+        var targets=Windows().Where(t=>(minimized||!IsIconic(t.Handle))&&XboxCatalog.Title(t.Title,game)&&
+            !Regex.IsMatch(t.App,@"^(?:GameLaunchHelper|GamingServices|Xbox|ApplicationFrameHost|SplashScreen)$",RegexOptions.IgnoreCase)&&
+            (id==null?XboxCatalog.IsGameWindow(t,game):(pid>0&&t.Owns((int)pid))||WindowsApps.MatchingPackage(t,id))).ToList();
+        return targets.Count==1?targets[0]:null;
+    }
+    internal static bool StillOpen(Target target){
+        uint actual;
+        return target!=null&&IsWindow(target.Handle)&&GetWindowThreadProcessId(target.Handle,out actual)!=0&&
+            actual==target.Pid&&(IsWindowVisible(target.Handle)||IsIconic(target.Handle));
+    }
+    internal static void ShowRunning(Target target,Target source,PointerLease pointer,CancellationToken token){
+        pointer.Check(token);
+        if(!StillOpen(target)||!XboxCatalog.Title(Title(target.Handle),target.Title)||InputHeld())
+            throw new InvalidOperationException("The app window changed. I left it alone.");
+        BringForward(target,token,source);
+    }
 }
 
 partial class App {
+    string lastXboxGame;
+    bool gameInFront;
+    void AppStep(Target window,string label,string name=null,bool watchFocus=false){
+        var caption="Step "+(stepCount+1)+"  ·  "+label;
+        SetStatus(caption+(string.IsNullOrEmpty(name)?"":"  ·  "+name)+"…");
+        Phase(window,caption,watchFocus);
+    }
+    async Task<string> StartXboxGame(Target w,XboxPage page,TaskWindows request,bool review,CancellationToken token){
+        string requested=request.LaunchTitle;
+        bool install=page.CanInstall(request);
+        if(!install&&!page.Playable(requested))return page.Message;
+        var running=Computer.GameWindow(requested,null,0,true);
+        if(running!=null)return await ShowRunning(running,w,token);
+        if(install){
+            // An installed entry wins even when Xbox still displays Install.
+            AppStep(w,"Checking this PC",requested,true);
+            var id=await XboxStage(ct=>WindowsApps.InstalledId(requested,ct),12000,token);
+            if(id!=null)return await OpenInstalled(requested,id,token,w);
+        }
+        if(review){
+            string verb=install?"Install":"Launch";
+            if(!await Confirm(verb+" "+requested+" with the Xbox "+page.Action+" button?",verb+" game",token))
+                return "Stopped before pressing "+page.Action+".";
+            Phase(w,"Returning to Xbox");
+            await Task.Run(()=>Computer.OpenXbox(w,token),token);
+        }
+        if(!install)await PrepareLaunch(w,requested,token);
+        // The game or installation window may take focus. InvokeGame checks the
+        // foreground and the pointer immediately before the single invocation.
+        AppStep(w,install?"Starting install":"Starting game",requested);
+        var pointer=control.Pointer;
+        await XboxStage(ct=>{Computer.InvokeGame(w,page,request,pointer,ct);return true;},6500,token);
+        XboxProgress("Press "+page.Action+" for "+requested);
+        if(install){
+            control.Dispose();
+            SetStatus("Checking Xbox for download progress…");
+            XboxPage next=null;
+            try{next=await XboxStage(ct=>Computer.ReadGame(w,requested,ct),9000,token);}
+            catch(TimeoutException){}catch(InvalidOperationException){}
+            token.ThrowIfCancellationRequested();
+            if(next!=null&&XboxCatalog.Progress(next.Action))return "Xbox shows “"+next.Action+"” for "+requested+".";
+            return "I pressed "+page.Action+" for "+requested+" once. Xbox hasn’t confirmed progress. Check its window for any setup choices.";
+        }
+        SetStatus("Waiting for the "+requested+" game window…");
+        return await WaitForApp(requested,null,0,token);
+    }
     // A slow accessibility provider must not leave a worker with a live input lease.
     static async Task<T> XboxStage<T>(Func<CancellationToken,T> work,int timeout,CancellationToken token){
         using(var limit=CancellationTokenSource.CreateLinkedTokenSource(token)){
@@ -312,7 +395,7 @@ partial class App {
                 var result=Task.Run(()=>work(ct),ct);
                 if(await Task.WhenAny(result,Task.Delay(timeout,ct))==result)return await result;
                 token.ThrowIfCancellationRequested();
-                throw new TimeoutException("Xbox took too long to respond. Check its window before retrying.");
+                throw new TimeoutException("The app took too long to respond. Check its window before retrying.");
             }finally{limit.Cancel();}
         }
     }
@@ -329,42 +412,52 @@ partial class App {
         if(review&&!await Confirm("Bring the Xbox app forward?","Open Xbox",token))return "Stopped before opening Xbox.";
         if(shot!=null||target!=null)ReleaseTarget();
         token.ThrowIfCancellationRequested();
-        Phase(destination,"Opening Xbox");
+        AppStep(destination,destination.Launch==null?"Switching to Xbox":"Opening Xbox");
         control.ClearHeader();
         var w=await Task.Run(()=>Computer.OpenXbox(destination,token),token);
         token.ThrowIfCancellationRequested();
         leaveAppInFront=true;
         XboxProgress(destination.Launch==null?"Switch to Xbox":"Open Xbox");
         if(game==null)return "Xbox is open.";
+        string requested=access.LaunchTitle;
+        if(requested!=null){
+            AppStep(w,"Checking game page",game,true);
+            var current=await XboxStage(ct=>Computer.ReadGame(w,game,ct,true),6000,token);
+            if(current!=null&&current.Playable(requested)){
+                lastXboxGame=game;
+                XboxProgress("Verify "+game+" and "+current.Action);
+                return await StartXboxGame(w,current,access,review,token);
+            }
+        }
         if(review){
             if(!await Confirm("Search the Xbox game catalog for “"+game+"”?","Search",token))return "Stopped before searching.";
             Phase(w,"Returning to Xbox");
             await Task.Run(()=>Computer.OpenXbox(w,token),token);
         }
-        Phase(w,"Searching Xbox",true);
+        AppStep(w,"Searching Xbox",game,true);
         var pointer=control.Pointer;
         await Task.Delay(250,token);
         if(!await XboxStage(ct=>Computer.SearchXbox(w,game,pointer,ct),15000,token))
             return "I couldn’t verify the game search box. I stopped in Xbox.";
         XboxProgress("Search the Xbox catalog for "+game);
         if(review){
-            if(!await Confirm("Open the verified game page for “"+game+"”? I’ll stop before its main button.","Show game",token))
+            if(!await Confirm("Open the verified game page for “"+game+"”?","Show game",token))
                 return "Stopped on the search results.";
             Phase(w,"Returning to Xbox");
             await Task.Run(()=>Computer.OpenXbox(w,token),token);
         }
-        Phase(w,"Checking editions",true);
+        AppStep(w,"Checking editions",game,true);
         if(!await XboxStage(ct=>Computer.OpenGame(w,game,pointer,ct),13000,token))
             return "I couldn’t verify a single owned or free game called “"+game+"”. I stopped in Xbox.";
         token.ThrowIfCancellationRequested();
-        // The last possible input was the verified product hyperlink. End the
-        // pointer lease before waiting for the new page to load.
-        control.Dispose();
         XboxProgress("Open the exact game listing");
-        SetStatus("Checking the game page…");
+        AppStep(w,"Checking game page",game,true);
         var page=await XboxStage(ct=>Computer.ReadGame(w,game,ct),9000,token);
         if(page==null)return "I opened the "+game+" result but couldn’t verify its main button. I stopped there.";
-        XboxProgress("Verify the title and main button");
+        lastXboxGame=game;
+        XboxProgress("Verify "+game+" and "+page.Action);
+        if(requested!=null&&(page.Playable(requested)||page.CanInstall(access)))return await StartXboxGame(w,page,access,review,token);
+        control.Dispose();
         if(barActive&&pinned&&Computer.GetForegroundWindow()==w.Handle){
             Reply(page.Message);
             await RevealGuideTarget(page.Header);

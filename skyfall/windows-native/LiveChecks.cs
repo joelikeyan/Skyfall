@@ -178,11 +178,54 @@ static partial class LiveChecks {
         test(inputBlocked(),"Decline never gives a pending worker control");
     }
     internal static int CheckLaunchers(){
+        var args=Environment.GetCommandLineArgs();
+        if((args.Length==3||args.Length==4&&args[3]=="--running")&&args[1]=="--catalog"){
+            var name=WindowsApps.RequestedName("Open "+args[2]);
+            string id=name==args[2]?WindowsApps.InstalledId(name,CancellationToken.None):null;
+            bool active=false;
+            if(args.Length==4&&id!=null){
+                var target=Computer.GameWindow(name,id,0,true);
+                active=target!=null&&Computer.StillOpen(target);
+            }
+            File.WriteAllText("launcher-check.txt","Unique installed package match: "+(id!=null)+
+                (args.Length==4?"\nWindow belongs to matching package: "+active:""));
+            return id!=null&&(args.Length==3||active)?0:1;
+        }
         var items=Computer.Launchers();
         File.WriteAllLines("launcher-check.txt",items.Select(t=>t.Product+"   ·   verified local launcher "+WindowsApps.ValidLauncher(t)));
         return items.All(WindowsApps.ValidLauncher)?0:1;
     }
     static void XboxChecks(Action<bool,string> test){
+        var installed=new Dictionary<string,object>{{"name",Engine.Default},{"model",Engine.Default}};
+        test(Engine.IsSkyfallCache(installed),"Only the named local Skyfall preset is eligible for idle cache release");
+        installed["model"]="separate";
+        test(!Engine.IsSkyfallCache(installed),"Do not evict another preset under an ambiguous name");
+        installed["model"]=Engine.Default;installed["remote_host"]="example";
+        test(!Engine.IsSkyfallCache(installed)&&!Engine.IsSkyfallCache(null),"Never issue an unload for an unknown or remote model");
+        var splash=new Target{App="Example",Title="Example",Handle=(IntPtr)11,Pid=1};
+        var main=new Target{App="Example",Title="Example",Handle=(IntPtr)12,Pid=2};
+        var watch=new LaunchWatch();
+        watch.See(null,0);
+        test(!watch.Stable(12000)&&!watch.Closed(12000),"A slow first window isn't a closed app");
+        watch.See(splash,12500);watch.See(splash,13500);
+        test(!watch.Stable(13500),"A brief startup window doesn't establish a stable launch");
+        watch.See(null,14000);
+        test(!watch.Closed(20000),"Allow the splash to hand off to a main window");
+        watch.See(main,20500);watch.See(main,22000);
+        test(!watch.Closed(22000)&&!watch.Stable(22000),"A replacement handle restarts the stability check");
+        watch.See(main,24000);
+        test(watch.Stable(24000)&&watch.FirstSeen==12500,"A stable main window can be acknowledged while it loads");
+        watch.See(null,88000);watch.See(null,96000);
+        test(watch.Closed(96000)&&!watch.Stable(96000),"A game that exits late in startup must not stay marked as running");
+        test(TaskWindows.LocalRoute("Go to the Xbox app and install Halo Infinite",null)&&TaskWindows.LocalRoute("Open the app Halo Infinite",null),"Literal game requests don't need a model loaded");
+        test(!TaskWindows.LocalRoute("Describe the screen",null)&&!TaskWindows.LocalRoute("Compare these two versions",null),"Ordinary screen questions still require a model");
+        test(new TaskWindows("Play it","Example").LaunchTitle=="Example"&&new TaskWindows("Play it").LaunchTitle==null&&!new TaskWindows("Install it","Example").Acquire,"A play follow-up may reference the last verified game, never install an unnamed one");
+        const string conditional="Install Example 2 from Xbox. If it’s already installed, just open it.";
+        test(new TaskWindows(conditional).Acquire&&new TaskWindows(conditional).LaunchTitle=="Example 2","Honor explicit already-installed fallback");
+        test(WindowsApps.RequestedName("Please download Example 2 and open it if it's already installed.")=="Example 2","Handle an installed fallback in a direct request");
+        test(new TaskWindows("Go to Xbox and install Example 2 but do not play it").LaunchTitle==null,"Never trim a negative clause");
+        const string installGame="Install the game Example 2";
+        test(new TaskWindows(installGame).LocalName(installGame)=="Example 2"&&new TaskWindows(conditional).LocalName(conditional)==null,"Local package first when the user hasn't named a store");
         Func<string,string> query=goal=>XboxRequest.Literal(new TaskWindows(goal));
         test(query("Open the Xbox app and find Halo Infinite. Show me its game page and stop when you see the Install button. Do not click Install, buy or download anything.")=="Halo Infinite","Extract a literal game without including any follow-up instructions");
         test(query("Go ahead and have Skyfall open the Xbox app and find Halo Infinite.")=="Halo Infinite","Understand a request addressed to Skyfall");
@@ -190,7 +233,19 @@ static partial class LiveChecks {
         test(query("Search Xbox for Sea of Thieves")=="Sea of Thieves"&&query("In the Xbox app, look for Minecraft.")=="Minecraft","Alternate phrasing for the same catalog lookup");
         test(query("Search Xbox.com for Sea of Thieves")==null&&query("Search Xbox Game Bar for Sea of Thieves")==null,"Exclude websites and Game Bar");
         test(query("Please go to Xbox and search for Sea of Thieves and stop at Install")=="Sea of Thieves","Stop clause isn't game text");
-        test(query("Open Xbox and install Minecraft")=="Minecraft","Install language permits navigation only");
+        test(query("Open Xbox and install Minecraft")=="Minecraft","Install request preserves the exact game title");
+        test(new TaskWindows("Open Xbox and install Minecraft").LaunchTitle=="Minecraft"&&new TaskWindows("Download Minecraft from Xbox").LaunchTitle=="Minecraft","An installed game can open on install or download requests");
+        test(new TaskWindows("Please download Calculator").JustOpen&&new TaskWindows("Install Paint").Product=="Paint","Recognize installed Windows launchers before acquiring anything");
+        test(new TaskWindows("Open the Xbox app and find Halo Infinite. Stop at Install.").LaunchTitle==null&&new TaskWindows("Find Halo Infinite on Xbox").LaunchTitle==null,"A lookup never starts the game");
+        test(new TaskWindows("Go to the Xbox app and install Halo Infinite").LaunchTitle=="Halo Infinite","Route a direct request to the existing Xbox game");
+        test(new TaskWindows("Open Halo Infinite on Xbox").LaunchTitle=="Halo Infinite"&&new TaskWindows("Play Halo Infinite","Halo Infinite").LaunchTitle=="Halo Infinite","Direct and follow-up play requests");
+        test(new TaskWindows("Don't open Halo Infinite on Xbox").LaunchTitle==null&&new TaskWindows("Download Halo Infinite on Xbox but don't play it").LaunchTitle==null,"A negative or stop clause prevents launch");
+        test(WindowsApps.RequestedName("Install Halo Infinite")=="Halo Infinite"&&WindowsApps.RequestedName("Download Example 2 please.")=="Example 2","Local request matches one literal display name");
+        test(WindowsApps.RequestedName("Install C:\\Temp\\app.exe")==null&&WindowsApps.RequestedName("Open Example and launch another")==null&&WindowsApps.RequestedName("Open Terminal")==null,"No file, command or chained request");
+        test(WindowsApps.PackageEntry("Test.Example_123456789abcd!App")&&!WindowsApps.PackageEntry("Test.Example_123456789abcd!App /file")&&!WindowsApps.PackageEntry("C:\\Temp\\app.exe"),"Only a package entry is eligible");
+        var gameWindow=new Target{Handle=(IntPtr)10,Title="Example 2",App="Example2"};
+        test(XboxCatalog.IsGameWindow(gameWindow,"Example 2"),"A separate visible game window can confirm launch");
+        gameWindow.App="Xbox";test(!XboxCatalog.IsGameWindow(gameWindow,"Example 2"),"A game title inside Xbox cannot confirm launch");
         test(query("Open Xbox and find a game")==null&&query("Do not open Xbox and find Halo")==null&&query("Find Halo Infinite in Xbox Game Bar")==null,"No implicit app, negated launch or different product");
         test(query("Find my friends in Xbox")==null&&query("Open Edge and look for Halo")==null&&query("Open Xbox and search for https://example.com")==null,"No social, web or unrelated target");
         var phrase=new TaskWindows("Bring up Xbox and take me to the game listing for Sea of Thieves");
@@ -219,6 +274,34 @@ static partial class LiveChecks {
         test(!XboxCatalog.Describe(title,list).Message.Contains("stopped at"),"An in-progress status isn't an Install button");
         primary.Name="Play";list.Add(new ControlInfo{Name="You own this",Role="ListItem",Box=new System.Drawing.Rectangle(150,190,130,20)});
         test(XboxCatalog.Describe(title,list).Message.Contains("“You own this” and shows “Play”"),"Report the owned game’s actual Play action");
+        var ready=XboxCatalog.Describe(title,list);
+        test(ready.Playable(title)&&!ready.Playable("Example")&&!ready.Playable(null)&&!install.Playable(title),"Only the exact requested playable title qualifies");
+        var acquire=new TaskWindows("Install Example 2 from Xbox");
+        var download=new TaskWindows("Go to the Xbox app and download Example 2");
+        var play=new TaskWindows("Launch Example 2 on Xbox");
+        test(acquire.Acquire&&download.Acquire&&!play.Acquire&&!new TaskWindows("Find Example 2 on Xbox").Acquire,"Only direct install and download requests grant installation");
+        test(!new TaskWindows("Open Xbox and install Example 2 but stop at Install").Acquire&&!new TaskWindows("Don't install Example 2 on Xbox").Acquire,"A limit or negative never authorizes installation");
+        test(!install.CanInstall(acquire)&&!ready.CanInstall(acquire),"No Install on missing entitlement or an already playable title");
+        foreach(string label in new[]{"Install","Install on PC","Install on this PC","Download"}){
+            primary.Name=label;
+            var owned=XboxCatalog.Describe(title,list);
+            test(owned.CanInstall(acquire)&&owned.CanInstall(download)&&!owned.CanInstall(play)&&!owned.CanInstall(new TaskWindows("Install Example on Xbox")),"Only the exact explicitly requested title permits "+label);
+            list[2].Name="Free+";
+            var free=XboxCatalog.Describe(title,list);
+            test(free.CanInstall(acquire)&&!free.Same(owned),"Free title with a changed label must be verified again");
+            list[2].Name="You own this";
+        }
+        foreach(string label in new[]{"Buy","Join Game Pass","Get","Play with Cloud Gaming","Update","Manage","Installing","Queued","Downloading"}){
+            primary.Name=label;
+            test(!XboxCatalog.Describe(title,list).CanInstall(acquire),"Install never clicks "+label);
+        }
+        test(XboxCatalog.Progress("Downloading")&&XboxCatalog.Progress("Queued")&&!XboxCatalog.Progress("Download"),"A button press isn't evidence that the download started");
+        foreach(string forbidden in new[]{"Install","Install on this PC","Buy","Download","Get","Join Game Pass","Play with Cloud Gaming","Update","Manage"}){
+            primary.Name=forbidden;
+            test(!XboxCatalog.Describe(title,list).Playable(title),"Never activate "+forbidden+" as Play");
+        }
+        primary.Name="Play";
+        test(!XboxCatalog.Describe(title,list.Take(2).ToList()).Playable(title),"Unverified ownership stops before Play");
         test(XboxCatalog.Describe("Example",list)==null,"Another edition or a prefix isn't an exact name");
         primary.Name="Remove from Play Later";test(XboxCatalog.Describe(title,list)==null,"Ignore Play Later and other nearby actions");
         primary.Name="Play";primary.Box=new System.Drawing.Rectangle(650,275,105,36);

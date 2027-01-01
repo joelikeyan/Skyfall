@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace Skyfall {
 // The planner can only return an index into the local catalog. A title, model
 // string, URI or search result is never used as a launch path or an argument.
-static class WindowsApps {
+static partial class WindowsApps {
     internal const string XboxFamily="Microsoft.GamingApp_8wekyb3d8bbwe";
     internal const string XboxId=XboxFamily+"!Microsoft.Xbox.App";
     const string PaintFamily="Microsoft.Paint_8wekyb3d8bbwe";
@@ -46,11 +46,15 @@ static class WindowsApps {
     internal static void Activate(Target app){
         if(!((app.Product=="Xbox"&&app.Launch==XboxId)||(app.Product=="Paint"&&app.Launch==PaintId)))
             throw new InvalidOperationException("Unknown packaged app.");
+        ActivateId(app.Launch);
+    }
+    static uint ActivateId(string id){
         var manager=(IActivationManager)new ActivationManager();
         try{
             uint pid;
-            if(manager.ActivateApplication(app.Launch,null,0,out pid)<0)
-                throw new InvalidOperationException("Windows could not open "+app.Product+". Select its running window.");
+            if(manager.ActivateApplication(id,null,0,out pid)<0)
+                throw new InvalidOperationException("Windows could not open the installed app. Check its Start menu entry.");
+            return pid;
         }finally{Marshal.ReleaseComObject(manager);}
     }
     static bool Equal(string a,string b){return string.Equals(a,b,StringComparison.OrdinalIgnoreCase);}

@@ -10,6 +10,8 @@ try {
     $sources = @("App.cs","Computer.cs","WindowsApps.cs","Xbox.cs","XboxCatalog.cs","TaskWindows.cs","Engine.cs","Planner.cs","Run.cs","Auto.cs","DesktopGlow.cs",
         "Bar.cs","Session.cs","Guide.cs","Watch.cs","Wake.cs","Project.cs","LocalSpeech.cs","Dictation.cs","SpeechFlow.cs","TaskRoute.cs")
     $refs += "/reference:$fx\System.IO.Compression.dll"
+    $refs += "/reference:$fx\Microsoft.CSharp.dll"
+    $sources += "InstalledApps.cs"
     $refs += @("System.Runtime","System.Runtime.WindowsRuntime","System.Runtime.InteropServices.WindowsRuntime") | ForEach-Object { "/reference:$fx\$_.dll" }
     $refs += @("Foundation","Globalization","Graphics","Media","Storage") | ForEach-Object { "/reference:$env:windir\System32\WinMetadata\Windows.$_.winmd" }
     if ($SpeechDirectory) {

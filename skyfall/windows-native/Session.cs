@@ -289,7 +289,7 @@ partial class App {
         if(checking||Busy)return;
         checking=true;
         string id=Engine.Model;diagnostic="Checking local services…";OpenPane("Settings");
-            var report=new List<string>{"Skyfall   ·   Windows 0.9.3"};
+            var report=new List<string>{"Skyfall   ·   Windows 0.9.5"};
         try{
             report.Add(await Task.Run(()=>{
                 try{Engine.Check(id,true);return "Ollama   ·   "+id+"   ·   Vision available";}

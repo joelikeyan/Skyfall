@@ -57,6 +57,33 @@ static class Engine {
             using(var p=r.GetResponse())using(var reader=new StreamReader(p.GetResponseStream()))reader.ReadToEnd();
         }catch(WebException){}catch(InvalidOperationException){}catch(IOException){}
     }
+    // The default Skyfall preset can occupy most of a laptop GPU. An empty
+    // generate request with keep_alive=0 releases its transient cache. No
+    // model files, server settings or unrelated Ollama presets are touched.
+    internal static bool IsSkyfallCache(Map info){
+        return info!=null&&Get(info,"name")==Default&&Get(info,"model")==Default&&
+            !info.ContainsKey("remote_host")&&!info.ContainsKey("remote_model");
+    }
+    internal static bool ReleasePreset(CancellationToken token){
+        try{
+            token.ThrowIfCancellationRequested();
+            var status=Request("ps");status.Timeout=status.ReadWriteTimeout=1400;
+            Map list;
+            using(var response=status.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))list=Parse(reader.ReadToEnd());
+            object rows;
+            if(!list.TryGetValue("models",out rows)||!(rows is System.Collections.IEnumerable)||
+               !((System.Collections.IEnumerable)rows).OfType<Map>().Any(IsSkyfallCache))return false;
+            token.ThrowIfCancellationRequested();
+            var release=Request("generate");release.Timeout=release.ReadWriteTimeout=5500;
+            using(token.Register(release.Abort)){
+                Body(release,new{model=Default,stream=false,keep_alive=0});
+                using(var response=release.GetResponse())using(var reader=new StreamReader(response.GetResponseStream()))
+                    return Get(Parse(reader.ReadToEnd()),"done_reason")=="unload";
+            }
+        }catch(WebException){}catch(InvalidOperationException){}catch(IOException){}catch(ArgumentException){}
+        token.ThrowIfCancellationRequested();
+        return false;
+    }
     public static List<string> Models(){
         var tags=Parse(Fetch("tags",null));
         var result=new List<string>();

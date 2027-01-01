@@ -390,7 +390,7 @@ partial class App {
         var timing=Stopwatch.StartNew();
 #endif
         fast=Auto&&!detailed?new FastPlan():null;
-        await Task.Run(()=>Engine.Check(Engine.Model,true),token);
+        if(!TaskWindows.LocalRoute(goal,lastXboxGame))await Task.Run(()=>Engine.Check(Engine.Model,true),token);
         token.ThrowIfCancellationRequested();
         if(Computer.GetForegroundWindow()!=hwnd)return "Skyfall lost focus before starting. Send your goal again when ready.";
         control=new DesktopGlow(win,hwnd,hotkey?stopChord:"Esc in Skyfall",Stop);
@@ -403,7 +403,20 @@ partial class App {
             await Task.Delay(45000,token);return "Test timed out.";
         }
 #endif
-        var access=new TaskWindows(goal);
+        var access=new TaskWindows(goal,lastXboxGame);
+        lastXboxGame=null;
+        string localName=access.LocalName(goal);
+#if TEST
+        if(LiveChecks.Restricted)localName=null;
+#endif
+        if(localName!=null){
+            AppStep(null,"Checking this PC",localName,true);
+            var id=await XboxStage(ct=>WindowsApps.InstalledId(localName,ct),12000,token);
+            if(id!=null)return await OpenInstalled(localName,id,token);
+            if(access.Product==null&&Regex.IsMatch(goal,@"\b(?:install|download)\b",RegexOptions.IgnoreCase))
+                return "I couldn't verify an installed app named “"+localName+"”. For a game, try “Install "+localName+" from Xbox”. Otherwise specify its source.";
+            if(access.Product==null&&!online)return "I couldn't match a Windows package. Connect Ollama to plan another way to open it.";
+        }
         if(access.Product=="Xbox"){
             var game=await XboxRequest.Resolve(access,token);
             token.ThrowIfCancellationRequested();
@@ -608,12 +621,13 @@ partial class App {
         string prompt=Box("Prompt").Text.Trim();
         if(Busy||hearing||prompt.Length==0)return;
         if(mode=="Guide"&&shot==null){SetStatus("Choose a window for Guide first.");ResumeWake();return;}
-        if(!online){
+        if(!online&&!(mode=="Screen"&&TaskWindows.LocalRoute(prompt,lastXboxGame))){
             int generation=renderId;var previous=thread;
             await Connect();if(!online||Busy||closing||hearing||generation!=renderId||thread!=previous||Box("Prompt").Text.Trim()!=prompt){ResumeWake();return;}
         }
         if(prompt.Length>6000){SetStatus("Please shorten your message to 6,000 characters.");return;}
         if(mode=="Code"&&Box("Editor").Text.Length+ReferenceSize()>14500){SetStatus("Select less code. The combined limit is 14,500 characters.");return;}
+        launchWatch=null;
         EndFollow();ClearInk();Reply("");
         bool fromBar=barActive;
         if(barActive&&pane!="Log")OpenPane("");

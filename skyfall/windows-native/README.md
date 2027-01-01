@@ -1,4 +1,4 @@
-# Skyfall for Windows 0.9.3
+# Skyfall for Windows 0.9.5
 
 ![The floating Skyfall bar in Computer mode](docs/Bar.png)
 
@@ -6,18 +6,35 @@ Start with a goal in your own words. Skyfall uses a local Ollama model and Windo
 
 ## First use
 
-1. Start the Windows executable on an unlocked desktop. This build is unsigned. It checks Ollama at `http://127.0.0.1:11434`. Ollama and the model weights are separate from the app. The local preset is `skyfall-qwen3vl-iq4:latest`, a custom name for Qwen3 VL 8B. If your installed vision model has another name, pick it from the model menu. Skyfall can warm the preset for 15 minutes in Auto.
+1. Start the Windows executable on an unlocked desktop. This build is unsigned. It checks Ollama at `http://127.0.0.1:11434`. Ollama and the model weights are separate from the app. The local preset is `skyfall-qwen3vl-iq4:latest`, a custom name for Qwen3 VL 8B. If your installed vision model has another name, pick it from the model menu. Skyfall loads the model when needed. Opening the bar or making a direct app request does not preload it.
 2. To try a simple task, open a blank local document. Press **Ctrl + Alt + Space** while that window is in front, or use **Choose window**. Check the preview. In **Computer**, ask “Put the words Blue lake in this empty note. Leave it unsaved.” Talk or type, then press Enter. Use Shift + Enter for a new line.
 3. **Amber means the mouse is yours.** Move to the button, review the proposed action and click to approve, or press **Ctrl + Enter** in Skyfall. Release the button and let the pointer rest briefly. **Ctrl + Alt + S** stops work even while Skyfall waits. Check the displayed shortcut if another app already uses it.
 4. For a voice conversation, choose **Chat → Talk live** and wait for Listening. Speak a question and pause. Use **End talk** or Esc when finished. Use **Settings → Diagnostics → Run check** to verify model, speech and shortcut availability. This check uses no microphone or screen capture.
 
 ## Xbox game searches
 
-In **Computer → Auto**, try “Open the Xbox app and find Halo Infinite. Stop at the Install button.” Skyfall opens the registered Windows Xbox app or reuses its window. It searches the games catalog, opens one verified free or owned title and reads the main button. It leaves **Install**, **Play**, purchases and other product actions to you. In **Review** you can check each navigation stage.
+In **Computer → Auto**, give Skyfall the end goal. It shows progress in the control border and activity log. **Review** remains available if you want to check individual steps.
+
+| Ask Skyfall | What happens |
+| --- | --- |
+| “Install Halo Infinite” or “Download Halo Infinite” | If there is one matching installed Windows package, Skyfall opens it. The same rule works for supported built-in apps. |
+| “Go to the Xbox app and install Halo Infinite” | Skyfall checks the exact game in Xbox. If it is playable, Skyfall chooses local **Play** or **Launch**. Otherwise your explicit install or download request lets Skyfall press a verified **Install** or **Download** button for that free or owned game once. |
+| “Open Halo Infinite on Xbox” | Launch only. Skyfall will not start a new installation. |
+| “Find Halo Infinite in Xbox” or “Open Xbox and find Halo Infinite. Stop at Install.” | Show the game page and report the primary button. No install or launch. |
+
+The progress badge tells you when Skyfall is checking this PC, searching Xbox, verifying the title or opening the game. Once it requests launch, the mouse is yours. Skyfall checks for a separate app window and sends no game input. When a verified copy is already running, Skyfall can bring it forward. For installation it reports whether Xbox shows progress or still needs attention. Purchases, subscriptions, cloud gaming, updates, license terms, OS prompts, drive choices and optional content stay with you. An install request never authorizes a different title or edition.
+
+Skyfall can follow “Find Halo Infinite in Xbox” with “Play it” in the same conversation. An installation still needs the actual title. Direct requests like “Install Halo Infinite. If it’s already installed, just open it.” work without a scripted sequence of clicks.
+
+When a new game or Windows package needs to open, Skyfall checks the [local Ollama model list](https://docs.ollama.com/api/ps) and asks to [release its dedicated preset from memory](https://docs.ollama.com/faq#how-do-i-keep-a-model-loaded-in-memory-or-make-it-unload-immediately) if present. This frees graphics memory for the other app. The model stays installed. The first subsequent model request can take longer while Ollama loads it again. This affects the shared cache for `skyfall-qwen3vl-iq4:latest` only. Other model names and server settings stay untouched.
+
+A window can open well before a game reaches its menu. Skyfall reports when a stable window appears and continues to check its presence for two minutes using window metadata only. If the window disappears, Skyfall allows eight seconds for a replacement and reports a loss without retrying. A new request, a new conversation or exiting Skyfall retires the check. A window match alone cannot verify a playable menu.
+
+For a direct app request, Skyfall resolves an exact display name from [Windows app registrations](https://learn.microsoft.com/en-us/windows/configuration/store/find-aumid) and asks Windows to [activate the installed package](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationactivationmanager-activateapplication) with no arguments. This path covers packaged apps and the built-in launchers below. It does not fetch installers from the web or run arbitrary desktop shortcuts. Name the Xbox app for catalog installation.
 
 The game search replaces any previous Xbox search text. Skyfall verifies the Xbox window, the embedded search field and its contents before submitting. It checks the **Games** tab and exact title, then reads the labels below the matching cover images with Windows text recognition. The temporary images stay in memory on this PC. The local Ollama model can extract a title from a paraphrase. It receives no Xbox screen images for this task. The Xbox app itself sends your search to its catalog.
 
-Use the English Xbox interface and a large enough window to show the entire game card. Skyfall stops if the title, edition, window or control is unclear. A game that is offscreen, paid only, bundled, listed under a different spelling or missing readable labels may require manual selection. For the main button, it checks the game heading and the visible action twice. When space permits, the floating bar moves clear of both. The bar’s **Log** records the steps and the review count appears below the reply.
+Use the English Xbox interface and a large enough window to show the entire game card. Skyfall stops if the title, edition, window or control is unclear. A game that is offscreen, paid only, bundled, listed under a different spelling or missing readable labels may require manual selection. For the main button, it checks the game heading and the visible action twice. When space permits, the floating bar moves clear of both. The bar’s **Log** records the steps. The review count appears below the reply.
 
 ## App selection and approvals
 
@@ -49,7 +66,7 @@ Only the registered shortcuts work globally. Running a second copy can occupy a 
 
 - **Blue and violet** indicate control. Moving the pointer more than 12 pixels during an active step stops work. If you move while Skyfall is planning, the next proposed input waits for your approval. Switching foreground windows can stop the task. The global stop shortcut works throughout.
 - **Amber** pauses input. **Allow window** includes the named window and its preview in this task. **Remember this window until Skyfall closes** optionally reuses that specific window in later tasks. **Planner → Forget windows** clears those choices. Skyfall checks the window, process, hosted app and title again. **Approve step** applies only to the shown action. **Cancel** declines.
-- **Auto** handles explicit supported app requests, routine navigation and eligible short entries in empty local fields. When the verified Calculator result and named blank local destination are both part of your request, Auto can carry the number over directly. Other transfers, unrecognized windows, overwrites, purchases, installs, submissions and uncertain points can require review or a manual step. **Review** lets you check proposed actions individually.
+- **Auto** handles explicit supported app requests, routine navigation and eligible short entries in empty local fields. When the verified Calculator result and named blank local destination are both part of your request, Auto can carry the number over directly. Other transfers, unrecognized windows, overwrites, purchases, other installs, submissions and uncertain points can require review or a manual step. **Review** lets you check proposed actions individually.
 - **Planner** offers Fast or Detailed, three input speeds, and 4, 12 or 24 actions. Fast can use one model decision for up to five page moves, a short calculation or a named blank field. It rechecks the window, control and result between steps. Detailed and Review use the visual planner. The default ceiling is 24 steps or nine minutes. Reviews expire after 90 seconds. A new destination, changed preview or unexpected result can pause or stop a task.
 
 Keep private windows closed. The planner can see app names and information from the chosen window. Leave passwords, payments, sign-in and security prompts to the person at the computer. The app blocks some sensitive targets and checks for visible password fields. These checks cannot identify every sensitive screen. Custom canvases, minimized or elevated windows, unusual dialogs, browser controls and mixed-DPI monitors may be unreliable. A visible change is only evidence of a change. Verify important outcomes.

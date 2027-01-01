@@ -1,6 +1,6 @@
 # Skyfall
 
-[Windows 0.9.3](windows-native/README.md) builds independently with PowerShell. [Android 0.6.2](../ANDROID-0.6.md) builds with Gradle. Use those guides for current setup, local voice, computer control and draft handoff. The rest of this document describes the earlier 0.4.0 interface and Kotlin desktop app.
+[Windows 0.9.5](windows-native/README.md) builds independently with PowerShell. [Android 0.6.2](../ANDROID-0.6.md) builds with Gradle. Use those guides for current setup, local voice, computer control and draft handoff. The rest of this document describes the earlier 0.4.0 interface and Kotlin desktop app.
 
 ## Original quick tools
 

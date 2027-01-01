@@ -22,7 +22,7 @@ using System.Speech.Synthesis;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string, object>;
 [assembly:AssemblyTitle("Skyfall for Windows")]
-[assembly:AssemblyVersion("0.9.3.0")]
+[assembly:AssemblyVersion("0.9.5.0")]
 namespace Skyfall {
 partial class App {
     internal Window win;
@@ -207,6 +207,7 @@ partial class App {
                 e.Handled=true;if(!e.IsRepeat)Decide(true);
             }
         };
+        win.Activated+=(o,e)=>{if(gameInFront){gameInFront=false;RefreshBar();}};
         win.Deactivated+=(o,e)=>{
             if(closing||mode!="Talk")return;
             interruptForVoice=resumeLive=false;
@@ -239,12 +240,8 @@ partial class App {
             }
             WarmVoice();
             await Connect();if(!closing&&win.IsActive)FocusComposer();
-            if(!closing&&Auto&&online&&!Busy&&Engine.Model==Engine.Default){
-                L("Service").Text="Warming local Qwen…";
-                string initial=Engine.Model;
-                await Task.Run(()=>Engine.Preload(initial));
-                if(!closing&&online&&initial==Engine.Model)L("Service").Text="Local Ollama online";
-            }
+            // Computer starts with local app routing. Wait for an actual model
+            // request before reserving several GB on a laptop GPU.
         };
         codingWithOC=false;
 #if !TEST
@@ -300,7 +297,7 @@ partial class App {
         B("Act").Background=ColorOf(Auto?"#173D3D":"#233052");
         B("Act").Foreground=ColorOf(Auto?"#92F2D3":"#DBE5FF");
         B("Act").ToolTip=!hotkey?"Auto needs a free global stop shortcut.":Auto?
-            "Routine steps can run automatically. Move the mouse to take over while the screen glows blue. An amber border means you can review the next step.":
+            "Auto handles navigation and explicit Xbox installs for verified free or owned games. Move the mouse to take over while the screen glows blue. Amber means review.":
             "Click to let Skyfall handle routine steps automatically.";
     }
     void ToggleAuto(){
@@ -356,7 +353,7 @@ partial class App {
             }
         });
         Item(m,"About & privacy",()=>MessageBox.Show(win,
-            "Skyfall   ·   Windows 0.9.3\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
+            "Skyfall   ·   Windows 0.9.5\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
             "\n\nConversations and the session log stay in memory. Saved preferences, prompts and optional request history are plain text in SkyfallWindows. OpenCode can store requests, editor text and related files separately. Its external tools are disabled by configuration.\n\nComputer sends app names and the chosen window’s visible contents to your local model. Guide and Watch use the selected window. Close sensitive content first. Esc stops work in Skyfall. Previous actions remain in effect.","Skyfall"));
         m.IsOpen=true;
     }
@@ -379,6 +376,7 @@ partial class App {
     }
     void SetThread(Conversation c){
         if(Busy||!Discard())return;
+        lastXboxGame=null;launchWatch=null;
         watchRequested=false;EndFollow();ClearInk();Quiet();ClosePreview();thread=c;UpdateGrab();target=null;shot=null;attachment=null;UI<Image>("Snapshot").Source=null;
         references.Clear();Reply("");if(pane!="")OpenPane("");
         L("SourceTitle").Text="No window selected";

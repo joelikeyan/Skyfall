@@ -123,7 +123,7 @@ sealed class DesktopGlow : IDisposable {
     static Color Ink(string s){return (Color)ColorConverter.ConvertFromString(s);}
     static SolidColorBrush Solid(string s){return new SolidColorBrush(Ink(s));}
     static GradientStop G(string s,double p){return new GradientStop(Ink(s),p);}
-    static FrameworkElement Strip(int side,bool paused,string activity,string chord,out TextBlock title){
+    static FrameworkElement Strip(int side,bool paused,string activity,string chord,out TextBlock title,bool observing=false){
         title=null;
         bool horizontal=side<2,reverse=side==1||side==3;
         var root=new Grid{IsHitTestVisible=false,ClipToBounds=true};
@@ -146,13 +146,13 @@ sealed class DesktopGlow : IDisposable {
         if(horizontal){line.Height=2;line.VerticalAlignment=band.VerticalAlignment;}
         else{line.Width=2;line.HorizontalAlignment=band.HorizontalAlignment;}
         band.Children.Add(line);
-        if(!paused&&SystemParameters.ClientAreaAnimation){
+        if(!paused&&!observing&&SystemParameters.ClientAreaAnimation){
             var breathe=new DoubleAnimation(.54,1,new Duration(TimeSpan.FromMilliseconds(1450))){
                 EasingFunction=new SineEase{EasingMode=EasingMode.EaseInOut},AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever
             };
             Timeline.SetDesiredFrameRate(breathe,18);light.BeginAnimation(UIElement.OpacityProperty,breathe);
         }
-        root.Children.Add(band);
+        if(!observing)root.Children.Add(band);
         if(side==0){
             var badge=new Border{HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Top,
                 Margin=new Thickness(0,6,0,0),Padding=new Thickness(13,5,13,6),CornerRadius=new CornerRadius(17),
@@ -164,7 +164,7 @@ sealed class DesktopGlow : IDisposable {
                 Foreground=Solid(paused?"#FFD796":"#D6DFFF"),Margin=new Thickness(10,0,12,0)};
             row.Children.Add(title);
             row.Children.Add(new Border{Width=1,Margin=new Thickness(0,1,11,1),Background=Solid("#525979")});
-            row.Children.Add(new TextBlock{Text=(paused?"":"Move mouse or ")+chord+" to stop",FontSize=12,VerticalAlignment=VerticalAlignment.Center,Foreground=Solid("#DCE2FF")});
+            row.Children.Add(new TextBlock{Text=observing?chord+" to stop checking":(paused?"":"Move mouse or ")+chord+" to stop",FontSize=12,VerticalAlignment=VerticalAlignment.Center,Foreground=Solid("#DCE2FF")});
             badge.Child=row;root.Children.Add(badge);
         }
         return root;
@@ -230,6 +230,14 @@ sealed class DesktopGlow : IDisposable {
         var badge=(Border)grid.Children[grid.Children.Count-1];
         badge.HorizontalAlignment=HorizontalAlignment.Left;
         badge.Margin=new Thickness(14,6,0,0);
+    }
+    // After launch the mouse immediately belongs to the user. Keep only a
+    // click-through progress badge until we see the first app window.
+    internal void Observing(string activity){
+        if(ended)return;
+        pulse.Stop();Pointer.Suspend();expected=IntPtr.Zero;
+        for(int i=1;i<strips.Length;i++)strips[i].Hide();
+        strips[0].Content=Strip(0,false,activity,shortcut,out caption,true);
     }
     internal void Phase(IntPtr window,string text,bool watchFocus,bool planning=false){
         if(ended)return;

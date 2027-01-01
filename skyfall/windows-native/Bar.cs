@@ -261,7 +261,7 @@ partial class App {
     string ModeName{get{return mode=="Screen"?"Computer":mode=="Talk"?"Chat":watchRequested?"Watch":mode;}}
     void RefreshBar(){
         if(!barActive||closing||bar==null)return;
-        win.Topmost=pinned&&(!Busy||mode!="Screen")&&!closing;
+        win.Topmost=pinned&&!gameInFront&&(!Busy||mode!="Screen")&&!closing;
         bool idle=!Busy&&!hearing;
         Btn("Dismiss").IsEnabled=idle;
         string name=online?ShortModel(Engine.Model):"Connect Ollama";

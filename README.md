@@ -4,13 +4,13 @@
 
 Skyfall is a local assistant for Windows and Android. The two apps build independently and can use the same Ollama model. They exchange plain text drafts when you choose to share them. Screens, chat histories and approvals stay with each app.
 
-## [Windows 0.9.3](skyfall/windows-native/README.md)
+## [Windows 0.9.5](skyfall/windows-native/README.md)
 
 ![Skyfall floating bar](skyfall/windows-native/docs/Bar.png)
 
 Speak or type a task in **Computer**. **Auto** can open a supported app you name, navigate and check the result. **Ctrl + Alt + Space** selects the foreground window. When the border turns amber, move freely to review. Click the approval button or press **Ctrl + Enter** in Skyfall. Use the displayed stop shortcut at any time.
 
-Try “Open the Xbox app and find Halo Infinite.” Skyfall can search the English Windows Xbox catalog, distinguish an owned or free game from a paid bundle and stop at the main button. You decide whether to install or play. See [Xbox game searches](skyfall/windows-native/README.md#xbox-game-searches).
+Try “Install Halo Infinite” to open an existing Windows installation, or “Go to the Xbox app and install Halo Infinite” to use Xbox. In Auto, Skyfall opens an already playable game or requests installation for the exact verified free or owned title. “Find Halo Infinite in Xbox” stops at the listing. The border shows the current step. See [Xbox game searches](skyfall/windows-native/README.md#xbox-game-searches).
 
 - **Guide** answers questions about a selected window and can point to a visible control. **Watch** waits for a specific visible change without sending input.
 - **Chat → Talk live** starts a local conversation. Replies can start playing while Qwen is writing. Tap the mic to interrupt with a follow-up. **End talk** or Esc ends the session.

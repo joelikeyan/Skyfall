@@ -11,6 +11,41 @@ namespace Skyfall {
 // model may extract a title from a paraphrase, never choose an app or an action.
 static class XboxRequest {
     const RegexOptions Ignore=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
+    const string Intro=@"^(?:(?:hey\s+)?skyfall[,\s]+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:go ahead and )?(?:have skyfall )?";
+    const string App=@"(?:the |my )?xbox(?: app)?";
+    const string Start=@"(?:launch|start|play|open|(?<acquire>install|download))(?: up)? ";
+    static readonly Regex PlayRequest=new Regex(Intro+@"(?:"+
+        Start+@"(?:the game )?(?<title>.+?) (?:using|in|on|via|from|through|with) "+App+@"|"+
+        @"(?:(?:open|launch|start|use|go to|switch to|bring up) "+App+@"(?: and then | and |, (?:then )?)|in "+App+@",? )"+
+        Start+@"(?:the game )?(?<title>.+?)|"+Start+@"the game (?<title>.+?)"+
+        @")(?: for me| please)?[.!?]?$",Ignore);
+    static readonly Regex RepeatPlay=new Regex(Intro+Start+@"(?<title>.+?)(?: for me| please)?[.!?]?$",Ignore);
+    const string Present=@"if (?:it['’]s|it is|it['’]s been) (?:already )?(?:installed|on (?:my |this )(?:computer|laptop|pc))";
+    const string OpenIt=@"(?:then )?(?:just )?(?:open|launch|start|play) it";
+    static readonly Regex Conditional=new Regex(@"[,\.]? (?:and |but )?(?:"+Present+@",? "+OpenIt+"|"+OpenIt+" "+Present+@")[.!?]?$",Ignore);
+    internal static string Normalize(string prompt){
+        if(prompt.Length>260||prompt.Any(char.IsControl))return prompt;
+        string words=Regex.Replace(prompt.Trim()," +"," ");
+        return Regex.IsMatch(words,@"\b(?:install|download)\b",Ignore)?Conditional.Replace(words,""):words;
+    }
+    // Direct launch and install/download requests can start a playable game.
+    // Model output, a search and the mere presence of Play cannot authorize it.
+    internal static string LaunchTitle(string prompt,string recentGame,out bool acquire){
+        acquire=false;
+        if(string.IsNullOrWhiteSpace(prompt)||prompt.Length>240||Regex.IsMatch(prompt,
+            @"[\r\n;]|\b(?:don['’]t|do not|not|never|without|stop|wait|before|after|instead|only|how|whether|purchase|buy|update|cloud|search|find|listing|details|page|button|trailer|video|sign in)\b",Ignore))return null;
+        var match=PlayRequest.Match(prompt);
+        bool repeat=!match.Success;
+        if(repeat&&recentGame!=null)match=RepeatPlay.Match(prompt);
+        if(!match.Success)return null;
+        string title=match.Groups["title"].Value.Trim().Trim('"','“','”').Trim();
+        if(repeat&&!match.Groups["acquire"].Success&&TitlePronoun(title))title=recentGame;
+        if(repeat&&!XboxCatalog.Title(title,recentGame))return null;
+        if(!Valid(title)||Regex.IsMatch(title,@"\b(?:xbox|launch|then|play|start|click|and (?:also|go|use|try|show|add|run))\b",Ignore))return null;
+        acquire=match.Groups["acquire"].Success;
+        return title;
+    }
+    static bool TitlePronoun(string value){return Regex.IsMatch(value,@"^(?:it|that|the game|that game)$",Ignore);}
     const string Find=@"(?:find|look\s+(?:up|for)|search(?:\s+for)?|show\s+me|pull\s+up|locate|install|download)";
     static readonly Regex GameFirst=new Regex(
         @"^(?:(?:hey\s+)?skyfall[,\s]+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?<task>"+Find+
@@ -34,6 +69,7 @@ static class XboxRequest {
             !Regex.IsMatch(game,@"\b(?:account|password|pin|passcode|card|billing|pay|buy|download|install|uninstall|sign\s+in|friend|friends|people|gamertag|profile|messages?|send|click|press|delete|remove|open|settings|command|https?|www|email|confirm|subscribe|join|redeem|code|key|instead|not|never|then|button|screen|page|search|named|called|titled)\b|^(?:it|a game|games?|something|this|that|me)$|\.\.",Ignore);
     }
     internal static string Literal(TaskWindows request){
+        if(request.LaunchTitle!=null)return request.LaunchTitle;
         if(request.Product!="Xbox"||request.JustOpen||request.Tail==null)return null;
         var match=Direct.Match(request.Tail);
         if(!match.Success)return null;
@@ -64,8 +100,20 @@ static class XboxRequest {
 }
 
 sealed class XboxPage {
-    internal string Message;
-    internal Rectangle Header;
+    internal string Message,Game,Action;
+    internal bool Owned,Free;
+    internal Rectangle Header,Button;
+    internal bool Playable(string requested){
+        return (Owned||Free)&&!string.IsNullOrWhiteSpace(requested)&&XboxCatalog.Title(Game,requested)&&
+            (XboxCatalog.Title(Action,"Play")||XboxCatalog.Title(Action,"Launch"))&&!Button.IsEmpty;
+    }
+    internal bool CanInstall(TaskWindows request){
+        return request!=null&&request.Acquire&&XboxCatalog.Title(Game,request.LaunchTitle)&&
+            !string.IsNullOrEmpty(request.LaunchTitle)&&(Owned||Free)&&!Button.IsEmpty&&XboxCatalog.InstallAction(Action);
+    }
+    internal bool Same(XboxPage other){
+        return other!=null&&Game==other.Game&&Owned==other.Owned&&Free==other.Free&&Action==other.Action&&Button==other.Button&&Header==other.Header;
+    }
 }
 static class XboxCatalog {
     internal const string Search="Search for games, people, and more";
@@ -78,8 +126,7 @@ static class XboxCatalog {
     static bool ValidSearch(string title,string observed){
         return XboxRequest.Valid(title)&&string.Equals(title,observed,StringComparison.Ordinal);
     }
-    // Inspect only a product hyperlink displayed by Xbox. Never visit a URL,
-    // open a browser, pass it to the shell or invoke a button on the game page.
+    // Read the product ID from a displayed link. Never launch that URL.
     internal static string ProductId(string link){
         Uri uri;
         if(!Uri.TryCreate(link,UriKind.Absolute,out uri)||uri.Scheme!=Uri.UriSchemeHttps||
@@ -96,8 +143,18 @@ static class XboxCatalog {
         return title>0&&Regex.IsMatch(normalized.Substring(0,title),@"\b(owned|free|installed)\b",RegexOptions.IgnoreCase)&&
             !Regex.IsMatch(normalized,@"\p{Sc}|\b(bundle|upgrade|campaign|add[ -]?on|DLC|pass|trial|cloud only|pre[ -]?order|buy|edition)\b",RegexOptions.IgnoreCase);
     }
-    internal static readonly string[] Actions={"Install","Install on this PC","Install on PC","Play","Launch","Manage","Download","Get","Buy","Join Game Pass","Play with Cloud Gaming","Installing","Update"};
-    // This result is for display only. It never becomes a Step or executable input.
+    static readonly string[] InstallActions={"Install","Install on this PC","Install on PC","Download"};
+    internal static bool InstallAction(string action){return InstallActions.Contains(action,StringComparer.OrdinalIgnoreCase);}
+    internal static bool Progress(string action){return Title(action,"Installing")||Title(action,"Downloading")||Title(action,"Queued");}
+    internal static readonly string[] FreeLabels={"Free","Free+","Free to play"};
+    internal static readonly string[] Actions=InstallActions.Concat(new[]{"Play","Launch","Manage","Get","Buy","Join Game Pass","Play with Cloud Gaming","Installing","Downloading","Queued","Update"}).ToArray();
+    internal static bool IsGameWindow(Target w,string game){
+        if(w==null||w.Handle==IntPtr.Zero||w.Launch!=null||w.Product!=null||string.IsNullOrWhiteSpace(game)||!Title(w.Title,game))return false;
+        var executable=Regex.Replace(w.App??"",@"[^\p{L}\p{N}]","");
+        var name=Regex.Replace(game,@"[^\p{L}\p{N}]","");
+        return name.Length>0&&Title(name,executable);
+    }
+    // Observing a primary button is never sufficient permission to press it.
     internal static XboxPage Describe(string game,List<ControlInfo> controls){
         var titles=controls.Where(c=>c.Role=="Text"&&Title(c.Name,game)).ToList();
         if(titles.Count!=1)return null;
@@ -106,11 +163,13 @@ static class XboxCatalog {
             c.Box.Top-h.Bottom<=Math.Max(300,h.Height*5)&&Math.Abs(c.Box.Left-h.Left)<=Math.Max(45,h.Height)).ToList();
         if(actions.Count!=1)return null;
         var button=actions[0];
-        bool owned=controls.Any(c=>c.Role=="ListItem"&&c.Name=="You own this"&&c.Box.Top>=h.Bottom&&
-            c.Box.Bottom<=button.Box.Top&&Math.Abs(c.Box.Left-h.Left)<=Math.Max(45,h.Height));
+        var labels=controls.Where(c=>c.Box.Top>=h.Bottom&&c.Box.Bottom<=button.Box.Top&&Math.Abs(c.Box.Left-h.Left)<=Math.Max(45,h.Height)).ToList();
+        bool owned=labels.Any(c=>c.Role=="ListItem"&&c.Name=="You own this");
+        bool free=labels.Any(c=>(c.Role=="Text"||c.Role=="ListItem")&&FreeLabels.Contains(c.Name,StringComparer.OrdinalIgnoreCase));
         string name=button.Name;
-        bool install=Title(name,"Install")||name.StartsWith("Install on ",StringComparison.OrdinalIgnoreCase);
-        return new XboxPage{Header=Rectangle.Union(h,button.Box),Message=game+" is open in Xbox. "+
+        bool install=InstallAction(name);
+        return new XboxPage{Game=game,Action=name,Owned=owned,Free=free,Button=button.Box,Header=Rectangle.Union(h,button.Box),
+            Message="The "+game+" page is open in Xbox. "+
             (install?"I stopped at “"+name+"” without clicking it.":
             (owned?"It says “You own this” and shows ":"The main button says ")+"“"+name+"”. I left it untouched.")};
     }

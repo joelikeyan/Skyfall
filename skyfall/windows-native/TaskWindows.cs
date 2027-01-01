@@ -20,17 +20,23 @@ sealed class TaskWindows {
     internal void Forget(){allowed.Clear();}
     readonly HashSet<IntPtr> visited=new HashSet<IntPtr>();
     readonly HashSet<string> launched=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    internal readonly string Product,Tail;
-    internal readonly bool JustOpen,SingleApp,CanTransfer;
+    internal readonly string Product,Tail,LaunchTitle;
+    internal readonly bool JustOpen,SingleApp,CanTransfer,Acquire;
     static string Canonical(string text){
         string s=text.ToLowerInvariant();
         return s.Contains("xbox")?"Xbox":s.Contains("calc")?"Calculator":s.Contains("explorer")?"File Explorer":
                s.Contains("notepad")?"Notepad":s.Contains("paint")?"Paint":"Microsoft Edge";
     }
-    internal TaskWindows(string goal){
-        string prompt=goal.Trim();
+    internal TaskWindows(string goal,string recentGame=null){
+        string prompt=XboxRequest.Normalize(goal.Trim());
         CanTransfer=Transfer.IsMatch(prompt);
         if(prompt.Length>1200||prompt.Contains("\n"))return;
+        LaunchTitle=XboxRequest.LaunchTitle(prompt,recentGame,out Acquire);
+        if(LaunchTitle!=null){Product="Xbox";SingleApp=true;return;}
+        var installed=Regex.Match(prompt,@"^(?:(?:can|could|would|will) you )?(?:please )?(?:install|download) (?:the )?(?<name>"+Products+@")(?: app)?(?: for me| please)?[.?!]?$",Ignore);
+        if(installed.Success){
+            Product=Canonical(installed.Groups["name"].Value);SingleApp=JustOpen=true;return;
+        }
         string lookup=XboxRequest.Lookup(prompt);
         if(lookup!=null){Product="Xbox";Tail=lookup;SingleApp=true;return;}
         prompt=Regex.Replace(prompt,@"^(?:go ahead and (?:have skyfall )?|have skyfall )(?=(?:open|launch|use|go to|switch to) (?:the |my )?xbox\b)","",Ignore);
@@ -48,6 +54,16 @@ sealed class TaskWindows {
             !Regex.IsMatch(tail,@"\b(?:another (app|window)|switch to|open (?:up )?(?:the |my )?[\w-]+ app)\b",Ignore));
     }
     internal bool AlreadyThere(Frame current){return current!=null&&Product!=null&&current.Window.Product==Product;}
+    internal static bool LocalRoute(string prompt,string recentGame){
+        var request=new TaskWindows(prompt,recentGame);
+        return request.JustOpen||XboxRequest.Literal(request)!=null||
+            (request.Product==null&&WindowsApps.RequestedName(prompt)!=null);
+    }
+    internal string LocalName(string goal){
+        var name=WindowsApps.RequestedName(goal);
+        if(Product==null)return name;
+        return LaunchTitle!=null&&!Regex.IsMatch(goal,@"\bxbox\b",Ignore)&&XboxCatalog.Title(name,LaunchTitle)?name:null;
+    }
     internal Step FirstStep(List<Target> choices,bool useCalculatorPlan){
         if(Product==null)return null;
         var running=choices.Where(x=>x.Product==Product&&x.Launch==null).ToList();
