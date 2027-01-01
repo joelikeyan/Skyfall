@@ -252,6 +252,18 @@ static class Computer {
         if(bounds.Width<80||bounds.Height<60||bounds.Width>8000||bounds.Height>6000)throw new InvalidOperationException("Resize the window and try again.");
         return bounds;
     }
+    // Geometry checks for passive guide ink never focus, click or move the mouse.
+    internal static bool StillVisible(Frame f,Rectangle box){
+        try{
+            Check(f.Window);
+            var center=new Point(box.Left+box.Width/2,box.Top+box.Height/2);
+            return f.Bounds.Contains(box)&&Bounds(f.Window)==f.Bounds&&Title(f.Window.Handle)==f.Title&&
+                GetAncestor(WindowFromPoint(center),2)==f.Window.Handle;
+        }catch{return false;}
+    }
+    internal static bool TitleMatches(Frame f){
+        try{Check(f.Window);return Title(f.Window.Handle)==f.Title;}catch{return false;}
+    }
     public static Target Switch(Target target,CancellationToken ct){
         ct.ThrowIfCancellationRequested();
         if(target.Launch==null){Focus(target,ct);return target;}

@@ -22,12 +22,12 @@ using System.Speech.Synthesis;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string, object>;
 [assembly:AssemblyTitle("Skyfall for Windows")]
-[assembly:AssemblyVersion("0.8.0.0")]
+[assembly:AssemblyVersion("0.9.0.0")]
 namespace Skyfall {
 partial class App {
     internal Window win;
     IntPtr hwnd;
-    bool hotkey,spoken,continuous,spokenGoals=true,closing,online,codingWithOC;
+    bool hotkey,spoken,continuous,spokenGoals=true,closing,online,codingWithOC,checkedModels;
     bool grabShortcut;
     DesktopGlow control;
     bool preferAuto=true;
@@ -59,6 +59,13 @@ partial class App {
             if(args.Contains("--plan"))return Tests.Plan();
             if(args.Contains("--fast"))return Tests.Plan(true);
             if(args.Contains("--policy"))return LiveChecks.Policy();
+            if(args.Contains("--guide"))return BarTests.GuideModel();
+            if(args.Contains("--watch"))return BarTests.WatchModel();
+            if(args.Contains("--wake"))return BarTests.Wake();
+            if(args.Contains("--local-speech"))return LiveChecks.LocalRecognition();
+            if(args.Contains("--meter-only"))return LiveChecks.LevelOnly();
+            if(args.Contains("--bar-tests"))return BarTests.Run();
+            if(args.Contains("--code-tests"))return new App().TestProposals();
             if(args.Contains("--voice"))return LiveChecks.Voice();
             if(args.Contains("--calculator"))return LiveChecks.CheckCalculator();
             if(args.Contains("--services"))return Tests.Exercise(application,false,true);
@@ -68,19 +75,28 @@ partial class App {
             if(args.Contains("--exercise"))return Tests.Exercise(application);
 #endif
             var instance=new App();
+            instance.testOnly=args.Contains("--check");
+#if TEST
+            instance.testOnly=true;
+            instance.startInBar=!args.Contains("--workspace");instance.rememberShape=false;
+#endif
             application.MainWindow=instance.win;
             application.ShutdownMode=ShutdownMode.OnMainWindowClose;
             if(args.Length==1&&args[0]=="--check")return instance.CheckStartup();
 #if TEST
             if(args.Contains("--layout"))return instance.Layout();
             if(Assembly.GetExecutingAssembly().GetName().Name=="SkyfallStopLab")instance.PrepareStopCheck();
-            LiveChecks.PageOnly=Assembly.GetExecutingAssembly().GetName().Name=="SkyfallPageLab";
+            if(Assembly.GetExecutingAssembly().GetName().Name=="SkyfallVoiceLab")instance.PrepareVoiceCheck();
+            LiveChecks.WatchOnly=Assembly.GetExecutingAssembly().GetName().Name=="SkyfallWatchLab";
+            LiveChecks.GuideOnly=LiveChecks.WatchOnly||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallGuideLab";
+            LiveChecks.PageOnly=LiveChecks.GuideOnly||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallPageLab";
             if(args.Contains("--desktop")||LiveChecks.PageOnly||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallControlLab"){
                 Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
                 instance.PrepareLiveChecks();
             }
             if(args.Contains("--preview"))instance.win.Loaded+=(o,e)=>instance.Preview();
 #endif
+            if(args.Contains("--bar")||(!args.Contains("--workspace")&&instance.startInBar))instance.SwitchView(true);
             application.Run(instance.win);
             return 0;
         }catch(Exception ex){
@@ -92,10 +108,15 @@ partial class App {
     static Stream Resource(string s){return Assembly.GetExecutingAssembly().GetManifestResourceStream(s);}
     int CheckStartup(){
         var root=(FrameworkElement)win.Content;
-        foreach(var view in new[]{"Screen","Talk","Code"}){
+        foreach(var view in new[]{"Screen","Guide","Talk","Code"}){
             New(view);
             root.Measure(new Size(1144,754));root.Arrange(new Rect(0,0,1144,754));root.UpdateLayout();
             if(root.ActualWidth<800||mode!=view||win.Icon==null||UI<Border>("Banner").Background==null)return 2;
+        }
+        SwitchView(true);
+        foreach(var tab in new[]{"Context","Planner","Log","Settings",""}){
+            OpenPane(tab);root.Measure(new Size(742,800));root.Arrange(new Rect(0,0,742,root.DesiredSize.Height));root.UpdateLayout();
+            if(bar.ActualHeight<100||Btn("Submit")==null)return 4;
         }
         if(!Engine.Models().Contains(Engine.Model))return 3;
         Engine.Check(Engine.Model,true);
@@ -128,32 +149,42 @@ partial class App {
         banner.Background=new ImageBrush(ImageFrom(Resource("meteor_shower.png"))){
             Stretch=Stretch.UniformToFill,AlignmentX=AlignmentX.Center,AlignmentY=AlignmentY.Center
         };
+        InitBar();
         B("Screen").Content=Icon("\uE7F4","Computer");
+        B("Guide").Content=Icon("\uE773","Guide");
         B("Talk").Content=Icon("\uE8BD","Chat");
         B("Code").Content=Icon("\uE943","Code");
         B("Settings").Content=Icon("\uE713","Preferences");
         B("Settings").Click+=(o,e)=>Preferences();
         B("New").Click+=(o,e)=>New(mode);
-        foreach(string p in new[]{"Talk","Code","Screen"}){var item=p;B(p).Click+=(o,e)=>{if(mode!=item)New(item);};}
+        foreach(string p in new[]{"Talk","Code","Screen","Guide"}){var item=p;B(p).Click+=(o,e)=>{
+            if(mode==item)return;
+            if(Desktop&&(item=="Screen"||item=="Guide"))ChangeMode(item);else New(item);
+        };}
         B("Speak").Click+=(o,e)=>{spoken=!spoken;if(!spoken)Quiet();Speaker();SavePrefs();};
         B("Act").Click+=(o,e)=>ToggleAuto();
         B("ChooseModel").Click+=(o,e)=>ChooseModel();
-        B("Backend").Click+=(o,e)=>{codingWithOC=Engine.OpenCodePath!=null&&!codingWithOC;Backend();};
+        B("Backend").Click+=(o,e)=>{
+            if(Engine.OpenCodePath==null){SetStatus("OpenCode wasn’t detected. The editor can still use Ollama directly.");return;}
+            codingWithOC=!codingWithOC;Backend();SavePrefs();
+            SetStatus(codingWithOC?"Using OpenCode with local Ollama. OpenCode may keep a local copy of the request.":"Using Ollama directly.");
+        };
         B("Open").Click+=(o,e)=>OpenSource();
         B("Save").Click+=(o,e)=>SaveSource();
+        B("Sources").Click+=(o,e)=>SourcesMenu();
         UI<Image>("Snapshot").MouseLeftButtonUp+=(o,e)=>{
             UI<Image>("Zoomed").Source=UI<Image>("Snapshot").Source;Show("Zoom",true);e.Handled=true;
         };
         UI<Border>("Zoom").MouseLeftButtonUp+=(o,e)=>ClosePreview();
         B("Refresh").Click+=async(o,e)=>{if(target==null)PickWindow();else await Inspect(target);};
-        B("Attach").Click+=(o,e)=>{if(mode=="Screen")PickWindow();else if(mode=="Code")OpenSource();else Attach();};
+        B("Attach").Click+=(o,e)=>{if(Desktop)PickWindow();else if(mode=="Code")OpenSource();else Attach();};
         B("Mic").Click+=(o,e)=>Listen();
         B("Send").Click+=async(o,e)=>{if(Busy)Stop();else await Send();};
         B("Accept").Click+=(o,e)=>Decide(true);
         B("Deny").Click+=(o,e)=>Decide(false);
-        B("Idea1").Click+=(o,e)=>{if(mode=="Screen")PickWindow();else Listen();};
-        B("Idea2").Click+=(o,e)=>{if(mode=="Screen")OpenApp();else Attach();};
-        B("Idea3").Click+=(o,e)=>{if(mode=="Screen")Listen();else New("Code");};
+        B("Idea1").Click+=(o,e)=>{if(Desktop)PickWindow();else Listen();};
+        B("Idea2").Click+=(o,e)=>{if(mode=="Guide")SwitchView(true);else if(Desktop)OpenApp();else Attach();};
+        B("Idea3").Click+=(o,e)=>{if(Desktop)Listen();else New("Code");};
         Box("Prompt").TextChanged+=(o,e)=>Show("Hint",Box("Prompt").Text.Length==0);
         Box("Editor").TextChanged+=(o,e)=>Show("EditorHint",Box("Editor").Text.Length==0);
         Box("Prompt").PreviewKeyDown+=async(o,e)=>{
@@ -170,16 +201,22 @@ partial class App {
                 hotkey=Computer.RegisterHotKey(hwnd,701,0x4007,0x53);
             }
             UpdateGrab();
+            showBarKey=Computer.RegisterHotKey(hwnd,703,0x4003,0x46);
             Footer();
         };
         win.Closing+=(o,e)=>{
             if(!Discard()){e.Cancel=true;return;}
             closing=true;Stop();if(hotkey)Computer.UnregisterHotKey(hwnd,701);
+            if(showBarKey)Computer.UnregisterHotKey(hwnd,703);
             if(grabShortcut)Computer.UnregisterHotKey(hwnd,702);
             if(ear!=null)ear.Dispose();if(mouth!=null)mouth.Dispose();
         };
         win.Loaded+=async(o,e)=>{
-            await Connect();Box("Prompt").Focus();
+            if(barActive){
+                if(!barOrigin.HasValue)win.Top=WorkArea().Top+28;
+                ClipAndPlace();
+            }
+            await Connect();if(!closing&&win.IsActive)FocusComposer();
             if(!closing&&Auto&&online&&!Busy&&Engine.Model==Engine.Default){
                 L("Service").Text="Warming local Qwen…";
                 string initial=Engine.Model;
@@ -187,16 +224,21 @@ partial class App {
                 if(!closing&&online&&initial==Engine.Model)L("Service").Text="Local Ollama online";
             }
         };
-        codingWithOC=Engine.OpenCodePath!=null;
-        LoadPrefs();Speaker();New("Screen");
+        codingWithOC=false;
+#if !TEST
+        LoadPrefs();
+#else
+        testOnly=true;
+#endif
+        ApplyTheme();Speaker();New("Screen");
     }
     void UpdateGrab(){
         if(hwnd==IntPtr.Zero||closing)return;
-        if(mode=="Screen"&&!grabShortcut)grabShortcut=Computer.RegisterHotKey(hwnd,702,0x4003,0x20);
-        if(mode!="Screen"&&grabShortcut){Computer.UnregisterHotKey(hwnd,702);grabShortcut=false;}
+        if(Desktop&&!grabShortcut)grabShortcut=Computer.RegisterHotKey(hwnd,702,0x4003,0x20);
+        if(!Desktop&&grabShortcut){Computer.UnregisterHotKey(hwnd,702);grabShortcut=false;}
     }
     async void GrabWindow(IntPtr active){
-        if(closing||Busy||hearing||mode!="Screen"||!grabShortcut||active==hwnd||active!=Computer.GetForegroundWindow())return;
+        if(closing||Busy||hearing||!Desktop||!grabShortcut||active==hwnd||active!=Computer.GetForegroundWindow())return;
         var w=Computer.Windows().FirstOrDefault(x=>x.Handle==active);
 #if TEST
         if(LiveChecks.Restricted&&(w==null||w.Pid!=LiveChecks.FixtureId))return;
@@ -205,7 +247,7 @@ partial class App {
         if(active!=Computer.GetForegroundWindow())return;
         // The shortcut prepares a preview only. Sending a goal is a separate user action.
         await Inspect(w);
-        if(!closing&&win.IsActive)Keyboard.Focus(Box("Prompt"));
+        if(!closing&&win.IsActive)FocusComposer();
     }
     IntPtr Wnd(IntPtr h,int message,IntPtr wp,IntPtr lp,ref bool handled){
         if(message==0x0312&&wp.ToInt32()==701){
@@ -218,12 +260,13 @@ partial class App {
             var active=Computer.GetForegroundWindow();
             win.Dispatcher.BeginInvoke(new Action(()=>GrabWindow(active)));handled=true;
         }
+        if(message==0x0312&&wp.ToInt32()==703){win.Dispatcher.BeginInvoke(new Action(ShowBar));handled=true;}
         return IntPtr.Zero;
     }
     void Footer(){
         L("Foot").Text=(grabShortcut&&!Busy?"Ctrl + Alt + Space to select a window    ·    ":"")+
             (hotkey?stopChord+" to stop":"Esc to stop in Skyfall")+"    ·    "+
-            (mode=="Screen"?(Auto?"Auto pauses for sensitive steps":"Review each action"):"Shift + Enter for a new line");
+            (mode=="Screen"?(Auto?"Auto pauses for sensitive steps":"Review each action"):mode=="Guide"?"Guide only reads your selected window":"Shift + Enter for a new line");
         Show("Act",mode=="Screen");
         B("Act").Content=Icon(Auto?"\uE945":"\uE9D9",Auto?"Auto":"Review");
         B("Act").Background=ColorOf(Auto?"#173D3D":"#233052");
@@ -235,10 +278,10 @@ partial class App {
     void ToggleAuto(){
         if(Busy||hearing)return;
         if(!hotkey){SetStatus("Auto is unavailable because both stop shortcuts are in use.");return;}
-        preferAuto=!preferAuto;Footer();SavePrefs();
+        preferAuto=!preferAuto;Footer();SavePrefs();RefreshBar();
         SetStatus(Auto?"Auto handles routine steps. Review new windows, overwrites, submissions and uncertain clicks.":"Review every step before Skyfall uses your computer.");
     }
-    void SetStatus(string message){if(!closing)L("Status").Text=message;}
+    void SetStatus(string message){if(!closing){lastState=L("Status").Text=message??"";BarMessage();}}
     void ClosePreview(){Show("Zoom",false);UI<Image>("Zoomed").Source=null;}
     async Task Connect(){
         B("ChooseModel").Content=ShortModel(Engine.Model)+"   ⌄";
@@ -252,6 +295,7 @@ partial class App {
         } catch{online=false;SetStatus("Start Ollama on this PC, then select the model to retry.");}
         L("Service").Text=online?"Local Ollama online":"Check Ollama";
         UI<System.Windows.Shapes.Ellipse>("Light").Fill=ColorOf(online?"#6ADBB4":"#FFD767");
+        checkedModels=true;Backend();RefreshBar();
     }
     static string ShortModel(string name){return name==Engine.Default?"Qwen3 VL  ·  8B":name.Length>29?name.Substring(0,27)+"…":name;}
     ContextMenu Menu(Button anchor){
@@ -260,19 +304,20 @@ partial class App {
     }
     void Item(ContextMenu m,string name,Action a){var i=new MenuItem{Header=name.Replace("_","__"),Padding=new Thickness(9,7,13,7)};i.Click+=(o,e)=>a();m.Items.Add(i);}
     void ChooseModel(){
-        var m=Menu(B("ChooseModel"));
+        var m=Menu(barActive?Btn("Model"):B("ChooseModel"));
         foreach(string s in models){var name=s;Item(m,(s==Engine.Model?"✓   ":"     ")+name,async()=>{Engine.Model=name;SavePrefs();await Connect();SetStatus("Selected "+name);});}
         if(m.Items.Count>0)m.Items.Add(new Separator());Item(m,"Reconnect to Ollama",async()=>{SetStatus("");await Connect();if(online)SetStatus("Connected to "+Engine.Model);});
         m.IsOpen=true;
     }
     void Preferences(){
         var m=Menu(B("Settings"));m.Placement=PlacementMode.Top;
-        Item(m, (continuous?"✓  ":"")+"Conversation mode · Chat only",()=>{
+        Item(m, (continuous?"✓  ":"")+"Hands-free conversation · Chat",()=>{
             continuous=!continuous;Quiet();if(continuous){spoken=true;Speaker();}
             SetStatus(continuous?"In Chat, tap Talk for a hands-free conversation. Esc ends it.":"Dictation creates a draft for you to review.");
         });
         Item(m,(spoken?"✓  ":"")+"Read replies aloud",()=>{spoken=!spoken;if(!spoken)Quiet();Speaker();SavePrefs();});
-        Item(m,(spokenGoals?"✓  ":"")+"Send spoken computer goals after a pause",()=>{
+        Item(m,(guideVoice?"✓  ":"")+"Hands-free conversation · Guide",ToggleGuideVoice);
+        Item(m,(spokenGoals?"✓  ":"")+"Send spoken Computer goals after a pause",()=>{
             spokenGoals=!spokenGoals;SavePrefs();
             SetStatus(spokenGoals?"In Computer, Talk sends a clear spoken goal after you pause. Action review still applies.":"Review the transcript before sending.");
         });
@@ -283,8 +328,8 @@ partial class App {
             }
         });
         Item(m,"About & privacy",()=>MessageBox.Show(win,
-            "Skyfall   ·   Windows 0.8.0\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
-            "\n\nHistory stays in this app's memory until exit. OpenCode maintains its own local data in the SkyfallWindows folder. OpenCode receives your request and editor contents, with external tools disabled by configuration. Saving a file always requires your input.\n\nComputer sends app names and the chosen window's visible contents to your local model. Close sensitive content first. Escape stops work in Skyfall. Already applied actions remain in effect.","Skyfall"));
+            "Skyfall   ·   Windows 0.9.0\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
+            "\n\nConversations and the session log stay in memory. Saved preferences, prompts and optional request history are plain text in SkyfallWindows. OpenCode can store requests, editor text and related files separately. Its external tools are disabled by configuration.\n\nComputer sends app names and the chosen window’s visible contents to your local model. Guide and Watch use the selected window. Close sensitive content first. Esc stops work in Skyfall. Previous actions remain in effect.","Skyfall"));
         m.IsOpen=true;
     }
     void LoadPrefs(){
@@ -294,36 +339,42 @@ partial class App {
             spoken=Engine.Get(p,"spoken")=="True";
             preferAuto=Engine.Get(p,"auto")!="False";
             spokenGoals=Engine.Get(p,"spokenGoals")!="False";
+            LoadSessionPrefs(p);
         }catch{}
     }
     void SavePrefs(){
-        try{Directory.CreateDirectory(Engine.Data);File.WriteAllText(Path.Combine(Engine.Data,"preferences.json"),Engine.Stringify(new{model=Engine.Model,spoken=spoken,auto=preferAuto,spokenGoals=spokenGoals}));}catch{}
+        SaveSessionPrefs();
     }
-    void New(string name){SetThread(new Conversation{mode=name});}
+    void New(string name){
+        var next=new Conversation{mode=name};SetThread(next);
+        if(thread==next&&clearOnNew)notes=defaultNotes;
+    }
     void SetThread(Conversation c){
         if(Busy||!Discard())return;
-        Quiet();ClosePreview();thread=c;UpdateGrab();target=null;shot=null;attachment=null;UI<Image>("Snapshot").Source=null;
+        watchRequested=false;EndFollow();ClearInk();Quiet();ClosePreview();thread=c;UpdateGrab();target=null;shot=null;attachment=null;UI<Image>("Snapshot").Source=null;
+        references.Clear();Reply("");if(pane!="")OpenPane("");
         L("SourceTitle").Text="No window selected";
         Box("Prompt").Clear();Box("Editor").Clear();cert="";L("FileLabel").Text="Untitled";
         UI<StackPanel>("Messages").Children.Clear();SetStatus("");
         foreach(var line in c.turns)AddBubble(line.role,line.content);
-        Render();Recents();Box("Prompt").Focus();
+        Render();Recents();if(win.IsLoaded)FocusComposer();
     }
     void Render(){
-        bool desktop=mode=="Screen",code=mode=="Code",empty=thread.turns.Count==0;
-        foreach(string n in new[]{"Talk","Screen","Code"}){
+        bool desktop=Desktop,code=mode=="Code",empty=thread.turns.Count==0;
+        foreach(string n in new[]{"Talk","Screen","Guide","Code"}){
             B(n).Background=ColorOf(n==mode?"#2B395F":"#0010172E");
             B(n).Foreground=ColorOf(n==mode?"#DCE4FF":"#BAC6E7");
         }
-        L("ViewTitle").Text=desktop?"Computer":code?"Code workspace":"Chat";
+        L("ViewTitle").Text=watchRequested?"Watch · View only":mode=="Guide"?"Guide · View only":desktop?"Computer":code?"Code workspace":"Chat";
         B("New").Content=Icon("\uE710",desktop?"New task":code?"New workspace":"New chat");
-        L("Hint").Text=desktop?"Tell Skyfall what to do on your computer…":code?"Describe a change or ask about this code…":"Message Skyfall…";
+        L("Hint").Text=watchRequested?"What visible change should I watch for?":mode=="Guide"?"Ask about this window. Guide can explain and point…":desktop?"Tell Skyfall what to do on your computer…":code?"Describe a change or ask about this code…":"Message Skyfall…";
         B("Attach").Content=desktop?Icon("\uE7F4",target==null?"Choose window":"Change window"):code?Icon("\uE8E5","Open file"):Icon("\uE723",attachment==null?"Attach image":"Remove image");
         B("Attach").ToolTip=desktop?"Choose a window, or use Ctrl + Alt + Space inside an app when the shortcut is shown. Preview first, then send your goal.":null;
         B("Idea1").Content=Icon(desktop?"\uE8A7":"\uE720",desktop?"Choose window":"Speak instead","#BCCBFF",true);
-        B("Idea2").Content=Icon(desktop?"\uE8A5":"\uEB9F",desktop?"Open an app":"Attach image","#FFD767",true);
+        B("Idea2").Content=Icon(desktop?"\uE8A5":"\uEB9F",mode=="Guide"?"Floating bar":desktop?"Open an app":"Attach image","#FFD767",true);
         B("Idea3").Content=Icon(desktop?"\uE720":"\uE943",desktop?"Speak your goal":"Write code","#90DECF",true);
         System.Windows.Automation.AutomationProperties.SetHelpText(UI<TextBox>("Prompt"),
+            mode=="Guide"?"Guide can explain and highlight a control without pressing it.":
             desktop?(target==null?"Describe a task. I’ll use the mouse and keyboard.":"Give me a goal for this window. I’ll check each step as I go."):
             code?"Work on a file in plain language.":"Ask in your own words, by voice or text.");
         Show("Ideas",!code&&target==null);
@@ -336,7 +387,7 @@ partial class App {
         bool side=code||desktop&&target!=null;
         UI<ColumnDefinition>("WorkWidth").Width=new GridLength(side?(code?1.18:0.94):0,GridUnitType.Star);
         Show("Workbench",side);Show("EditorBox",code);Show("WindowBox",desktop);
-        Footer();Backend();SetBusy(Busy);
+        Footer();Backend();UpdateSources();SetBusy(Busy);
     }
     void Recents(){
         var stack=UI<StackPanel>("Recent");stack.Children.Clear();
@@ -349,7 +400,7 @@ partial class App {
         }
     }
     void SetBusy(bool value){
-        foreach(var n in new[]{"Talk","Screen","Code","ChooseModel","New","Settings","Backend","Attach","Save","Open","Refresh","Idea1","Idea2","Idea3"})B(n).IsEnabled=!value&&!hearing;
+        foreach(var n in new[]{"Talk","Screen","Guide","Code","ChooseModel","New","Settings","Backend","Attach","Save","Open","Refresh","Idea1","Idea2","Idea3","Sources","ToBar"})B(n).IsEnabled=!value&&!hearing;
         Show("WindowOptions",!value);
         if(!value)ClosePreview();
         UI<StackPanel>("Recent").IsEnabled=!value&&!hearing;
@@ -360,8 +411,10 @@ partial class App {
         B("Send").IsEnabled=!hearing;
         B("Mic").IsEnabled=!value||voiceOn;
         B("Mic").Content=Icon("\uE720",hearing?"Listening…":voiceOn?"End voice":"Talk",hearing?"#FFD767":"#CBD7FF");
+        RefreshBar();
     }
     TextBox AddBubble(string who,string text){
+        if(who=="action")Record("Step",text);
         var list=UI<StackPanel>("Messages");
         var row=new StackPanel{Margin=new Thickness(3,10,3,9)};
         var head=Block(who=="user"?"You":who=="action"?"Computer":"Skyfall",12,who=="user"?"#B9CAF8":who=="action"?"#88D7C7":"#FFD767");
@@ -384,18 +437,24 @@ partial class App {
             SetStatus("Attached "+dialog.SafeFileName);Render();
         }catch(Exception e){SetStatus(e.Message);}
     }
-    void Backend(){B("Backend").Content=Engine.OpenCodePath==null?"Direct · "+ShortModel(Engine.Model):codingWithOC?"OpenCode + local Ollama   ⇄":"Direct · "+ShortModel(Engine.Model)+"   ⇄";B("Backend").ToolTip="Switch between direct generation and the installed OpenCode agent.";}
+    void Backend(){
+        bool installed=Engine.OpenCodePath!=null;
+        if(!installed)codingWithOC=false;
+        B("Backend").Content=!installed?"Direct · "+ShortModel(Engine.Model):codingWithOC?"OpenCode   ·   Switch to Direct":"Direct   ·   Switch to OpenCode";
+        B("Backend").ToolTip=installed?"Use the selected Ollama model directly or through OpenCode.":"OpenCode is optional. This editor uses local Ollama.";
+    }
     bool Discard(){
         return Box("Editor").Text==cert||MessageBox.Show(win,"Discard unsaved changes in the code editor?","Skyfall",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
     }
     void OpenSource(){
         if(!Discard())return;
-        var d=new OpenFileDialog{Filter="Text and source files|*.txt;*.md;*.cs;*.py;*.js;*.ts;*.tsx;*.css;*.html;*.java;*.kt;*.cpp;*.go;*.rs;*.json;*.xml;*.sql;*.jsx;*.c;*.h"};
+        var d=new OpenFileDialog{Filter=SourceFilter};
         if(d.ShowDialog(win)!=true)return;
         try{
             if(new FileInfo(d.FileName).Length>80000)throw new Exception("Open a smaller text file (under 80 KB).");
-            string s=File.ReadAllText(d.FileName);
+            string s=ReadSourceText(d.FileName);
             if(s.Contains("\0"))throw new Exception("Select a plain text file.");
+            references.Clear();UpdateSources();
             Box("Editor").Text=s;cert=Box("Editor").Text;L("FileLabel").Text=d.SafeFileName;
             SetStatus("Send includes the editor text. Remove sensitive details first.");
         }catch(Exception e){SetStatus(e.Message);}

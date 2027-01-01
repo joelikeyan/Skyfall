@@ -18,28 +18,70 @@ using System.Speech.Synthesis;
 using System.Runtime.InteropServices;
 namespace Skyfall {
 partial class App {
+    bool guideVoice;
+    bool ConversationReady{
+        get{return (mode=="Talk"&&continuous)||(mode=="Guide"&&guideVoice&&shot!=null&&!watchRequested);}
+    }
+    bool windowsDictation;
+    bool UseLocalSpeech{get{return LocalSpeech.Included&&!windowsDictation;}}
+    sealed class SpeechTurn {
+        internal readonly CancellationTokenSource Cancel=new CancellationTokenSource();
+        internal volatile bool Finish;
+    }
+    SpeechTurn localTurn;
+    internal static bool ClearSpeech(bool local,bool computer,float confidence){
+        return confidence>=(local?(computer?0.90f:0.85f):(computer?0.65f:0.45f));
+    }
+    bool SendSpeech(float confidence){
+        if(partial!=""||!win.IsActive||!ClearSpeech(UseLocalSpeech,mode=="Screen",confidence))return false;
+        return (voiceOn&&ConversationReady)||(mode=="Screen"&&spokenGoals);
+    }
+    void ToggleGuideVoice(){
+        guideVoice=!guideVoice;Quiet();
+        if(guideVoice){spoken=true;Speaker();}
+        SetStatus(guideVoice?"In Guide, select a window and tap Talk. Each clear voice question shares its current preview with the local model. Esc stops listening.":"Guide will keep dictated questions in the composer.");
+    }
+    void MeterSample(int sample){
+        var bars=Bar<StackPanel>("Meter").Children;
+        for(int i=0;i<bars.Count-1;i++)((Border)bars[i]).Height=((Border)bars[i+1]).Height;
+        ((Border)bars[bars.Count-1]).Height=4+18*Math.Sqrt(Math.Max(0,Math.Min(100,sample))/100.0);
+    }
     void Speaker(){
         B("Speak").Content=Icon(spoken?"\uE767":"\uE74F",spoken?"Read aloud":"Sound off");
         B("Speak").ToolTip="Toggle local Windows text to speech";
     }
     void Quiet(){
         voiceTurn=false;voiceOn=false;waitingSpeech=false;
-        if(hearing&&ear!=null){hearing=false;ear.RecognizeAsyncCancel();}
+        if(localTurn!=null){var previous=localTurn;localTurn=null;hearing=false;previous.Cancel.Cancel();}
+        if(ear!=null){var old=ear;ear=null;hearing=false;try{old.RecognizeAsyncCancel();}catch{}old.Dispose();}
         if(mouth!=null)mouth.SpeakAsyncCancelAll();
-        SetBusy(Busy);
+        speaking=false;SetBusy(Busy);ResumeWake();
     }
     void Say(string s){
         if(!spoken||closing||string.IsNullOrWhiteSpace(s))return;
         try{
             if(mouth==null){
-                mouth=new SpeechSynthesizer();mouth.SetOutputToDefaultAudioDevice();
+                mouth=new SpeechSynthesizer();
+#if TEST
+                if(LiveChecks.VoiceLab)mouth.SetOutputToWaveStream(LiveChecks.Output);
+                else
+#endif
+                mouth.SetOutputToDefaultAudioDevice();
+                if(voiceName!=""&&mouth.GetInstalledVoices().Any(v=>v.Enabled&&v.VoiceInfo.Name==voiceName))mouth.SelectVoice(voiceName);
+                mouth.Rate=rate;
                 mouth.SpeakCompleted+=(o,e)=>win.Dispatcher.BeginInvoke(new Action(()=>{
-                    if(!e.Cancelled&&waitingSpeech&&continuous&&mode=="Talk"&&voiceOn&&!closing&&!Busy&&win.IsActive){
+                    if(o!=mouth||closing||mouth.State!=SynthesizerState.Ready)return;
+                    speaking=false;
+#if TEST
+                    if(LiveChecks.VoiceLab)LiveChecks.VoiceLog("Synthesized bytes so far "+LiveChecks.Output.Length);
+#endif
+                    if(!e.Cancelled&&e.Error==null&&waitingSpeech&&ConversationReady&&voiceOn&&!closing&&!Busy&&win.IsActive&&Box("Prompt").Text.Length==0){
                         waitingSpeech=false;Listen(true);
-                    }
+                    }else{waitingSpeech=false;voiceOn=false;ResumeWake();RefreshBar();}
                 }));
             }
-            waitingSpeech=voiceOn && continuous;
+            SuspendWake();speaking=true;
+            waitingSpeech=voiceOn&&ConversationReady;
             mouth.SpeakAsync(Regex.Replace(s,@"\x60{3}[\s\S]*?\x60{3}"," Code in the editor. "));
         }catch(Exception){Quiet();SetStatus("Windows could not play the reply. Check the default voice and speakers.");}
     }
@@ -54,24 +96,95 @@ partial class App {
             return current;
         }catch{current.Dispose();throw;}
     }
+    string ListeningText(){
+        return voiceOn?"Conversation active · speak, then pause. Esc ends listening.":mode=="Screen"&&spokenGoals&&partial==""?
+            "Listening · pause to send the goal. Esc cancels.":"Listening · pause to review your words before sending.";
+    }
+    async Task Transcript(string words,float confidence){
+        if(string.IsNullOrWhiteSpace(words)){Quiet();SetStatus("I didn’t catch that. Tap Talk to retry.");return;}
+        string draft=(partial+" "+words).Trim();Box("Prompt").Text=draft;Box("Prompt").CaretIndex=draft.Length;
+#if TEST
+        if(LiveChecks.VoiceLab)LiveChecks.VoiceLog("Heard "+draft+"   "+confidence.ToString("0.00"));
+        if(LiveChecks.SimulateSpeech)File.WriteAllText("auto-speech.txt","Synthetic speech only\nRecognized: "+draft+"\nConfidence: "+confidence.ToString("0.00")+"\n");
+#endif
+        SetBusy(false);if(win.IsActive)FocusComposer();
+        if(SendSpeech(confidence)){
+            voiceTurn=true;await Send();
+        }else{
+            voiceOn=false;SetBusy(false);ResumeWake();
+            SetStatus(ClearSpeech(UseLocalSpeech,mode=="Screen",confidence)?"Review your words, then send.":"I’m unsure of the transcript. Check it before sending.");
+        }
+    }
+    async void ListenOffline(){
+        var current=localTurn=new SpeechTurn();
+        var ct=current.Cancel.Token;
+        hearing=true;SetBusy(false);
+        try{
+            if(!LocalSpeech.Ready){
+                SetStatus("Preparing offline English. Wait for Listening before you speak…");
+                await Task.Run(()=>LocalSpeech.Prepare(ct),ct);
+            }
+            if(current!=localTurn||closing||ct.IsCancellationRequested)return;
+            if(current.Finish){Quiet();SetStatus("Stopped before listening.");return;}
+            SetStatus(ListeningText());
+            var result=await Task.Run(()=>{
+                IEnumerable<byte[]> input;
+#if TEST
+                if(LiveChecks.SimulateSpeech)input=LiveChecks.SyntheticPcm();
+                else
+#endif
+                input=Dictation.Microphone(ct);
+                return LocalSpeech.Recognize(input,()=>current.Finish,(words,level)=>{
+                    win.Dispatcher.BeginInvoke(new Action(()=>{
+                        if(localTurn!=current||closing||!hearing)return;
+                        if(barActive)MeterSample(level);
+                        if(words.Length>0&&words!=lastState)SetStatus(words);
+                    }));
+                },ct);
+            },ct);
+            if(current!=localTurn||closing||ct.IsCancellationRequested)return;
+            hearing=false;localTurn=null;
+            await Transcript(result.Text,current.Finish?0:result.Confidence);
+        }catch(Exception e){
+            if(current!=localTurn||closing)return;
+            Quiet();SetStatus(e.Message+" Try Settings → Voice & wake → Windows.");
+        }finally{current.Cancel.Dispose();}
+    }
     void Listen(bool next=false){
+#if TEST
+        if(LiveChecks.VoiceLab&&LiveChecks.Count>=2){
+            Quiet();SetStatus("Voice check ended after two turns. No microphone used.");
+            LiveChecks.VoiceLog("Ended   "+thread.turns.Count+" messages");return;
+        }
+#endif
         if(!next&&(hearing||voiceOn)){
-            if(hearing&&!voiceOn)ear.RecognizeAsyncStop();else{Quiet();SetStatus("Voice stopped.");}
+            if(hearing&&!voiceOn){
+                if(localTurn!=null)localTurn.Finish=true;
+                else if(ear!=null)ear.RecognizeAsyncStop();
+            }else{Quiet();SetStatus("Voice stopped.");}
             return;
         }
         if(Busy||closing)return;
         try{
+            EndFollow();SuspendWake();speaking=false;
             if(mouth!=null)mouth.SpeakAsyncCancelAll();
             if(ear!=null){ear.Dispose();ear=null;}
+            voiceOn=ConversationReady&&string.IsNullOrWhiteSpace(Box("Prompt").Text);
+            if(voiceOn){spoken=true;Speaker();}
+            partial=Box("Prompt").Text.TrimEnd();
+            if(UseLocalSpeech){ListenOffline();return;}
             var current=NewRecognizer();ear=current;
 #if TEST
             if(LiveChecks.SimulateSpeech)LiveChecks.SpeechInput(current);
             else
 #endif
             current.SetInputToDefaultAudioDevice();
-            voiceOn=continuous&&mode=="Talk"&&string.IsNullOrWhiteSpace(Box("Prompt").Text);
-            if(voiceOn){spoken=true;Speaker();}
-            partial=Box("Prompt").Text.TrimEnd();
+            current.AudioLevelUpdated+=(o,e)=>{
+                int level=e.AudioLevel;
+                win.Dispatcher.BeginInvoke(new Action(()=>{
+                    if(ear==current&&hearing&&barActive&&!closing)MeterSample(level);
+                }));
+            };
             current.SpeechHypothesized+=(o,e)=>win.Dispatcher.BeginInvoke(new Action(()=>{
                 if(hearing&&ear==current)SetStatus(e.Result.Text);
             }));
@@ -80,21 +193,15 @@ partial class App {
                 hearing=false;current.SetInputToNull();
                 bool ok=!e.Cancelled&&e.Error==null&&e.Result!=null&&!string.IsNullOrWhiteSpace(e.Result.Text);
                 if(!ok){Quiet();SetStatus("I didn’t catch that. Tap Talk to retry.");return;}
-                string draft=(partial+" "+e.Result.Text).Trim();Box("Prompt").Text=draft;Box("Prompt").CaretIndex=draft.Length;
-#if TEST
-                if(LiveChecks.SimulateSpeech)File.WriteAllText("auto-speech.txt","Synthetic WAV input only\nRecognized: "+draft+"\nConfidence: "+e.Result.Confidence.ToString("0.00")+"\n");
-#endif
-                SetBusy(false);Box("Prompt").Focus();
-                if(((voiceOn&&e.Result.Confidence>=0.45f)||(mode=="Screen"&&spokenGoals&&partial==""&&e.Result.Confidence>=0.65f))&&win.IsActive){
-                    voiceTurn=true;await Send();
-                }else{voiceOn=false;SetBusy(false);SetStatus("Review your words, then send.");}
+                await Transcript(e.Result.Text,e.Result.Confidence);
             }));
             hearing=true;SetBusy(false);
-            SetStatus(voiceOn?"Conversation active · speak, then pause. Esc ends listening.":mode=="Screen"&&spokenGoals&&partial==""?"Listening · pause to send the goal. Esc cancels.":"Listening · pause to review your words before sending.");
+            SetStatus(ListeningText());
             current.RecognizeAsync(RecognizeMode.Single);
         }catch(Exception e){Quiet();SetStatus("Microphone unavailable. "+e.Message);}
     }
     void Stop(){
+        StopWake();EndFollow();ClearInk();
         renderId++;if(pending!=null)pending.Cancel();
         if(control!=null)control.Dispose();
         Decide(false);Quiet();
@@ -115,7 +222,7 @@ partial class App {
     void Front(){
         if(closing)return;
         if(win.WindowState==WindowState.Minimized)win.WindowState=WindowState.Normal;
-        win.Activate();win.Topmost=true;win.Topmost=false;
+        win.Activate();win.Topmost=true;win.Topmost=barActive&&pinned&&(!Busy||mode!="Screen");
     }
     int reviewCount,stepCount;
     long reviewTime;
@@ -125,6 +232,9 @@ partial class App {
         if(closing)return false;
         var waiting=Stopwatch.StartNew();reviewCount++;
         if(control!=null)control.Review();
+        if(barActive)SwitchView(false,true);
+        Record("Review",text);
+        SetStatus(mode=="Code"?"Waiting for your review. Only Save as writes a file.":"Review this step before Skyfall continues.");
         Front();var ask=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);decision=ask;
         L("ReviewText").Text=text;B("Accept").Content=label;Show("Review",true);B("Deny").Focus();
         await Task.WhenAny(ask.Task,Task.Delay(90000,cancel));
@@ -132,6 +242,7 @@ partial class App {
         reviewTime+=waiting.ElapsedMilliseconds;
         cancel.ThrowIfCancellationRequested();
         bool approved=await ask.Task;
+        Record("Review",approved?"Approved":"Declined or timed out");
         if(approved)Phase(null,"Resuming");
         return approved;
     }
@@ -147,17 +258,27 @@ partial class App {
     }
     void PickWindow(){
         if(Busy)return;
-        var menu=Menu(B("Attach"));menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;
+        var menu=Menu(barActive?Btn("Pick"):B("Attach"));
+        if(!barActive)menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Top;
         foreach(var t in Computer.Windows()){
+#if TEST
+            if(LiveChecks.Restricted&&t.Pid!=LiveChecks.FixtureId)continue;
+#endif
             var app=t;var label=t.ToString();
             Item(menu,label.Substring(0,Math.Min(65,label.Length)),async()=>await Inspect(app));
         }
         if(menu.Items.Count==0)Item(menu,"No eligible windows · open an app first",()=>{});
-        if(target!=null)Item(menu,"Release window",()=>{shot=null;target=null;L("SourceTitle").Text="No window selected";UI<Image>("Snapshot").Source=null;Render();SetStatus("");});
+        if(target!=null)Item(menu,"Release window",ReleaseTarget);
         menu.IsOpen=true;
+    }
+    void ReleaseTarget(){
+        EndFollow();ClearInk();watchRequested=false;shot=null;target=null;L("SourceTitle").Text="No window selected";
+        if(voiceOn)Quiet();
+        UI<Image>("Snapshot").Source=null;Reply("");Render();SetStatus("");
     }
     async Task Inspect(Target w){
         if(Busy)return;
+        EndFollow();ClearInk();if(barActive&&small)Compact(false);Reply("");
         var source=new CancellationTokenSource();pending=source;SetBusy(true);
         SetStatus(w.Launch==null?"Reading the selected window…":"Opening "+w.App+"…");
         try{
@@ -166,9 +287,9 @@ partial class App {
                 await Task.Delay(640,source.Token);
             }
             var f=await Observe(w,source.Token);source.Token.ThrowIfCancellationRequested();
-            Display(f,null);Front();SetStatus("Review the preview. Send shares this window with the selected local model.");
+            Display(f,null);Front();SetStatus(watchRequested?WatchInfo:"Review the preview. Send shares this window with the selected local model.");
         }catch(Exception e){SetStatus(e.Message);}
-        finally{pending=null;source.Dispose();SetBusy(false);Footer();}
+        finally{pending=null;source.Dispose();SetBusy(false);Footer();Reply(latest);}
     }
     static async Task<Frame> Observe(Target w,CancellationToken token){
         var work=Task.Run(()=>Computer.Capture(w,true),token);
@@ -194,11 +315,11 @@ partial class App {
             }
             img=new DrawingImage(drawing);
         }
-        UI<Image>("Snapshot").Source=img;Show("SnapHint",false);Render();
+        UI<Image>("Snapshot").Source=img;Show("SnapHint",false);Render();Reply(latest);
     }
     async Task<string> UseComputer(string goal,List<Turn> history,CancellationToken token){
         reviewCount=stepCount=0;reviewTime=0;
-        fast=Auto?new FastPlan():null;
+        fast=Auto&&!detailed?new FastPlan():null;
         await Task.Run(()=>Engine.Check(Engine.Model,true),token);
         token.ThrowIfCancellationRequested();
         if(Computer.GetForegroundWindow()!=hwnd)return "Skyfall lost focus before starting. Send your goal again when ready.";
@@ -214,7 +335,7 @@ partial class App {
 #endif
         var moves=new List<string>();Frame f=shot;
         var last="-";int repeats=0;string carried=null;bool transferred=false;
-        const int maxSteps=24;
+        int maxSteps=stepLimit;
         for(int i=0;i<maxSteps;i++){
             token.ThrowIfCancellationRequested();
             if(f!=null&&i==0){
@@ -239,8 +360,8 @@ partial class App {
             var catalog=Computer.Catalog(f==null?null:f.Window);
             if(Auto&&(catalog.Any(x=>x.Launch==null&&ActionPolicy.Calculator(x))||(f!=null&&ActionPolicy.Calculator(f.Window))))
                 catalog.RemoveAll(x=>x.Launch!=null&&ActionPolicy.Calculator(x));
-            var a=fast==null?await Planner.Next(f,goal,moves,catalog,history,token,carried):
-                await fast.Next(f,goal,moves,catalog,history,token,carried);
+            var a=fast==null?await Planner.Next(f,WithNotes(goal),moves,catalog,history,token,carried):
+                await fast.Next(f,WithNotes(goal),moves,catalog,history,token,carried);
             token.ThrowIfCancellationRequested();
             control.Pointer.Check(token);
             if(Auto){
@@ -298,7 +419,7 @@ partial class App {
                     if(Auto)await Task.Run(()=>Computer.Focus(f.Window,token),token);
                     continue;
                 }
-                await Task.Delay(automatic?150:310,token);
+                await Task.Delay(InputDelay(automatic),token);
                 if(Computer.GetForegroundWindow()!=f.Window.Handle){
                     var front=Computer.GetForegroundWindow();
                     var child=Computer.Windows().FirstOrDefault(x=>x.Handle==front&&
@@ -344,31 +465,41 @@ partial class App {
                after.Focused==before.Focused&&after.EditableValue==action.Text;
     }
     internal static string FileContent(string text){
-        var match=Regex.Match(text,@"(?:^|\n)\x60{3}[^\r\n]*\r?\n([\s\S]*?)\r?\n\x60{3}(?:\s|$)");
+        if(Regex.Matches(text,@"(?m)^[ \t]*\x60{3}").Count!=2)return null;
+        var match=Regex.Match(text,@"(?:^|\n)[ \t]*\x60{3}[^\r\n]*\r?\n([\s\S]*?)\r?\n[ \t]*\x60{3}[ \t]*(?:\r?\n|$)");
         return match.Success?match.Groups[1].Value:null;
     }
     async Task Send(){
         string prompt=Box("Prompt").Text.Trim();
         if(Busy||hearing||prompt.Length==0)return;
-        if(!online){await Connect();if(!online||Busy)return;}
+        if(mode=="Guide"&&shot==null){SetStatus("Choose a window for Guide first.");ResumeWake();return;}
+        if(!online){
+            int generation=renderId;var previous=thread;
+            await Connect();if(!online||Busy||closing||hearing||generation!=renderId||thread!=previous||Box("Prompt").Text.Trim()!=prompt){ResumeWake();return;}
+        }
         if(prompt.Length>6000){SetStatus("Please shorten your message to 6,000 characters.");return;}
-        if(mode=="Code"&&Box("Editor").Text.Length>14500){SetStatus("Choose a smaller excerpt, up to 14,500 characters.");return;}
+        if(mode=="Code"&&Box("Editor").Text.Length+ReferenceSize()>14500){SetStatus("Select less code. The combined limit is 14,500 characters.");return;}
+        EndFollow();ClearInk();Reply("");
+        bool fromBar=barActive;
+        if(barActive&&pane!="Log")OpenPane("");
         if(!voiceTurn)Quiet();voiceTurn=false;
+        ResumeWake();
         var history=thread.turns.ToList();
         var watch=Stopwatch.StartNew();
         int run=++renderId;
         var source=new CancellationTokenSource();var token=source.Token;
         source.CancelAfter(TimeSpan.FromMinutes(mode=="Screen"?9:3));pending=source;
+        Remember(prompt);
         var user=new Turn("user",prompt);
         thread.turns.Add(user);sessions.Remove(thread);sessions.Insert(0,thread);Recents();
         Box("Prompt").Clear();Render();
         AddBubble("user",prompt);
-        TextBox answer=null;double first=0;
+        TextBox answer=null;double first=0;string summary=null;
         Action<string> progress=s=>{
             win.Dispatcher.BeginInvoke(new Action(()=>{
-                if(run!=renderId||!Busy||token.IsCancellationRequested||closing)return;
+                if(run!=renderId||!Busy||token.IsCancellationRequested||closing||decision!=null||summary!=null)return;
                 if(answer==null){first=watch.Elapsed.TotalSeconds;answer=AddBubble("assistant","");}
-                answer.Text=s;Scroll();SetStatus("Writing…");
+                answer.Text=s;Scroll();if(barActive)Reply(s);SetStatus("Writing…");
             }));
         };
         try {
@@ -379,30 +510,34 @@ partial class App {
                 token.ThrowIfCancellationRequested();
                 if(control!=null)control.Dispose();
                 if(StillInTask())Front();
+            } else if(mode=="Guide"){
+                reply=watchRequested?await Watch(WithNotes(prompt),token):await Guide(WithNotes(prompt),history,token);
             } else if(mode=="Code"){
                 string code=Box("Editor").Text;
-                string question="File name: "+L("FileLabel").Text+"\nCurrent source:\n"+code+"\nUser request: "+prompt;
-                if(codingWithOC){
-                    SetStatus("OpenCode is working with the local model…");
-                    string context=string.Join("\n",history.TakeLastSafe(4).Select(t=>t.role+": "+t.content.Substring(0,Math.Min(700,t.content.Length))));
-                    reply=await Engine.Code(codeRule+"\nRecent conversation:\n"+context+"\n"+question,progress,token);
-                }else reply=await Engine.Ask(codeRule,history,question,null,null,progress,token);
+                if(codingWithOC)SetStatus("OpenCode is working with the local model…");
+                reply=await ProposeCode(code,prompt,history,progress,token);
                 token.ThrowIfCancellationRequested();
-                string file=FileContent(reply);
-                if(file!=null&&file.Length>0&&file!=code){
-                    if(await Confirm("Use this proposal in the editor? You can edit it before saving. The original file stays intact.","Use code",token)){
+                string file=CodeProposal(code,reply);
+                if(file!=null){
+                    summary=CodeSummary(reply);
+                    if(answer==null)answer=AddBubble("assistant",summary);else answer.Text=summary;
+                    if(await ReviewCode(code,file,token)){
                         Box("Editor").SelectAll();Box("Editor").SelectedText=file;Box("Editor").Select(0,0);Box("Editor").ScrollToHome();
                     }
                 }
             } else {
                 var image=attachment==null?null:Convert.ToBase64String(attachment);
-                reply=await Engine.Ask(instructions,history,prompt,image,null,progress,token);
+                reply=await Engine.Ask(instructions,history,WithNotes(prompt),image,null,progress,token);
                 attachment=null;
             }
             token.ThrowIfCancellationRequested();
             renderId++;
-            if(answer==null)answer=AddBubble("assistant",reply);else answer.Text=reply;
+            if(answer==null)answer=AddBubble("assistant",reply);else answer.Text=summary??reply;
             thread.turns.Add(new Turn("assistant",reply));
+#if TEST
+            if(LiveChecks.VoiceLab)LiveChecks.VoiceLog("Reply "+reply);
+#endif
+            Reply(reply);Record("Skyfall",reply);
             string elapsed=watch.Elapsed.TotalSeconds.ToString("0.0")+" s total";
             if(mode=="Screen"){
                 string count=stepCount+(stepCount==1?" step":" steps")+"   ·   "+reviewCount+(reviewCount==1?" review":" reviews");
@@ -418,13 +553,16 @@ partial class App {
         }catch(Exception e){
             renderId++;Quiet();
             if(control!=null)control.Dispose();
-            if(mode!="Screen")Front();
+            if(mode!="Screen"&&!token.IsCancellationRequested&&win.IsActive)Front();
             var reason=control!=null&&control.Yielded?"You took over. Skyfall stopped. Check the last action before continuing.":
                 token.IsCancellationRequested?"Stopped or timed out. Check the last action.":e.Message;
-            AddBubble("action",reason);SetStatus("Ready to retry.");thread.turns.Add(new Turn("assistant","[Stopped without completing the request]"));
+            AddBubble("action",reason);Reply(reason);SetStatus("Ready to retry.");thread.turns.Add(new Turn("assistant","[Stopped without completing the request]"));
         }finally{
             if(control!=null){control.Dispose();control=null;}
-            Decide(false);pending=null;source.Dispose();Render();if(!closing&&win.IsActive)Box("Prompt").Focus();
+            Decide(false);pending=null;source.Dispose();watchRequested=false;Render();
+            if(!closing&&fromBar&&!barActive&&mode!="Code"){rememberShape=false;SwitchView(true,true);}
+            if(!closing&&win.IsActive)FocusComposer();
+            if(!closing)ResumeWake();
 #if TEST
             if(LiveChecks.Interrupt&&!closing)Box("Prompt").Text="Test interruption without sending input to another app.";
 #endif
@@ -449,6 +587,16 @@ partial class App {
         New("Talk");render("Chat",1144,754);
         New("Code");render("Code",1144,754);
         render("CodeCompact",824,552);
+        Box("Editor").Text=cert="def price(n):\r\n    return n\r\n";L("FileLabel").Text="checkout.py";
+        references.Add("rates.py","UNIT_PRICE = 17\n");UpdateSources();
+        string request="Use the price from rates.py to calculate the total.";
+        thread.turns.Add(new Turn("user",request));Render();AddBubble("user",request);
+        AddBubble("assistant","Each unit now uses UNIT_PRICE from rates.py.");
+        CodeReviewCard(cert,"from rates import UNIT_PRICE\r\n\r\ndef price(n):\r\n    return n * UNIT_PRICE\r\n");
+        SetStatus("Waiting for your review. Only Save as writes a file.");
+        SetBusy(true);Show("Review",true);L("ReviewText").Text="Apply the proposal to the editor? You can undo it before saving.";
+        B("Accept").Content="Use code";render("CodeReview",1144,754);
+        Show("Review",false);SetBusy(false);
         New("Screen");
         pending=new CancellationTokenSource();
         var card=Tests.Card(1);
@@ -473,6 +621,7 @@ partial class App {
             using(var dest=File.Create(review?"GlowReview.png":"Glow.png"))image.Save(dest);
         }
         pending.Dispose();pending=null;
+        BarLayouts(render);
         return online?0:1;
     }
     void Preview(){

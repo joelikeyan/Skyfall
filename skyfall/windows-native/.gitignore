@@ -1,4 +1,5 @@
 *.exe
+/voice-qa/
 *.pdb
 *.log
 *.txt

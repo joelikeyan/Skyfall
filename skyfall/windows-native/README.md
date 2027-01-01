@@ -1,69 +1,97 @@
-# Skyfall for Windows 0.8.0
+# Skyfall for Windows 0.9.0
 
-![Skyfall's active computer control preview](docs/Glow.png)
+![The floating Skyfall bar in Computer mode](docs/Bar.png)
 
-## Build on Windows
+Start with a goal in your own words. Skyfall uses a local Ollama model and Windows input. The floating bar and the full **Workspace** share your draft, conversation and controls. The x64 application runs without an installer, WSA, phone or USB connection.
 
-Use an x64 Windows PC with .NET Framework 4.8, WPF and System.Speech. In PowerShell, from `skyfall/windows-native`, run `.\Build.ps1` and open `.\Skyfall.exe`. This project builds independently of Android and the original Gradle desktop app in `../windows`. Keep the embedded license intact.
+## First use
 
-For local validation, build with `.\Build.ps1 -Tests -Name SkyfallQA` and run `Start-Process .\SkyfallQA.exe -ArgumentList --policy -Wait` from this directory. See `policy-check.txt`. The policy tests use synthetic data. The `--fast` and `--plan` checks require your local Ollama vision model and use generated test screens. Ordinary builds omit these test entry points. [Test notes and limitations](TESTING.md)
+1. Start the Windows executable on an unlocked desktop. This build is unsigned. It checks Ollama at `http://127.0.0.1:11434`. Ollama and the model weights are separate from the app. The local preset is `skyfall-qwen3vl-iq4:latest`, a custom name for Qwen3 VL 8B. If your installed vision model has another name, pick it from the model menu. Skyfall can warm the preset for 15 minutes in Auto.
+2. To try a simple task, open a blank local document. Press **Ctrl + Alt + Space** while that window is in front, or use **Choose window**. Check the preview. In **Computer**, ask “Put the words Blue lake in this empty note. Leave it unsaved.” Talk or type, then press Enter. Use Shift + Enter for a new line.
+3. Leave the mouse and keyboard alone during a control step. Check any amber review. To stop, use the shortcut shown on the screen or move the pointer while the border is blue. Stop leaves earlier actions in place.
+4. For a private practice conversation choose **Chat**. Use **Settings → Diagnostics → Run check** to verify model, speech and shortcut availability. This check uses no microphone or screen capture.
 
-## Use Skyfall
+## The bar
 
-**Computer opens in Auto mode.** Tap **Talk**, speak one request, then pause. You can also type a goal and press Enter. Try “Open the calculator.” Use the green **Auto** button at the top to switch to **Review** if you want to check each step. The app remembers that choice. Each completed run reports the elapsed time, action count and number of reviews.
+Drag the icon to move the bar. Collapse it with the chevron, pin it, or switch between Night and Day under **Settings → General**. The theme applies to the bar. **Workspace** opens the large conversation, preview and coding interface with the Skyfall meteor banner. **Floating bar** returns to the small window. Launch with `--workspace` or `--bar` to choose a view explicitly.
 
-This x64 desktop build uses your PC’s Ollama server, a local vision model and Windows mouse and keyboard input. Skyfall reads the selected window again after acting. For a recognized Windows Calculator it can use the native display value and control labels without sending an image to Qwen for each button.
+| Shortcut | Effect |
+| --- | --- |
+| Ctrl + Alt + F | Bring back the bar while idle, when the shortcut is available. |
+| Ctrl + Alt + Space | In Computer, Guide or Watch, select the foreground window and preserve your draft. No request is sent. |
+| Ctrl + Alt + S | Stop a task or listening. If this is taken, use **Ctrl + Alt + Shift + S** when displayed. |
+| Esc | Stop inside Skyfall. This also clears guide marks and disables wake. |
 
-## Start
+Only the registered shortcuts work globally. Running a second copy can occupy a shortcut. If neither global stop shortcut is free, Computer falls back to Review.
 
-1. Open **Skyfall.exe** on an unlocked Windows desktop. The local build is unsigned. It runs without an installer, WSA or a phone.
-2. Start Ollama at `http://127.0.0.1:11434` and select an installed vision model using the top model menu. The test configuration uses a custom local Qwen3 VL alias, `skyfall-qwen3vl-iq4:latest`. Your model may have another name. Ollama, the model weights and optional OpenCode are separate installations. Wait for **Local Ollama online**.
-3. **Computer** opens first. Choose an ordinary, restored window you are comfortable sharing with your local model, or name the app in your request. You can also use **Open an app**. The launcher offers Notepad, Calculator, Paint and File Explorer when their Windows launchers are installed. Other eligible apps can be selected once open.
-4. Try a blank Notepad document. Choose its window, check the preview and ask “Put the words Blue lake in this empty note, then tell me what you see. Leave it unsaved.” Speak using **Talk** or type your own goal. Enter sends a message. Shift + Enter adds a line.
-5. When prompted, check the window, action, text and yellow pointer marker. Click the preview to enlarge it. **Allow window** permits local inspection and routine steps for that window during the task. **Approve step** applies the specific action. **Cancel** declines. Keep the computer unlocked and leave the pointer and keyboard alone during a step.
+## Choose a mode
 
-**Stop** cancels a running request. Use **Ctrl + Alt + S** from any app, or **Ctrl + Alt + Shift + S** if that backup is shown in the footer. If neither can be registered, Skyfall uses Review. **Esc** works inside Skyfall. Stop cannot reverse previous actions. Check the target before repeating a stopped task.
+**Computer** works with a single target at a time. Name a supported launcher or choose an existing window. The workspace can open Calculator, Notepad, Paint and File Explorer when available. Skyfall can switch windows, point, click, double-click, right-click, drag, scroll, type one line in a field and use supported navigation and editing keys. It reads the result between actions.
 
-## Take control of a window
+![Blue and violet edges during Computer control, illustrated with a synthetic test window](docs/Glow.png)
 
-With Skyfall open in **Computer**, switch to the app you want to use. Press **Ctrl + Alt + Space** if the shortcut is shown in the Skyfall footer. Skyfall brings up a local preview of that window and preserves your draft. Check the preview, then speak or type your request. You can also use **Choose window**. Sending your request shares the selected preview with your local model.
+- **Blue and violet** show active control. The border passes clicks through and follows the monitor containing the target. Moving the pointer more than 12 pixels while active signals takeover. A foreground change during planning can also stop work. Ordinary typing alone is unreliable as a stop signal.
+- **Amber** pauses input. Check the app, action, text, marker and any proposed transfer value. **Allow window** scopes routine work to that window for the task. **Approve step** applies the specific action. **Cancel** declines. If Skyfall started from the bar it opens the full preview for the review.
+- **Auto** handles routine navigation and eligible short entries in empty local fields. It can start Calculator directly when asked. **Review** asks about each proposed input. Overwrites, submissions, uncertain locations and many app changes need a review. Replacing an existing field affects the entire field. Check the old value and destination.
+- **Planner** offers Fast or Detailed, three input speeds, and 4, 12 or 24 actions. Fast uses named controls where possible. Detailed and Review use the visual planner. The default ceiling is 24 steps or nine minutes. Reviews expire after 90 seconds. Changed previews, focus changes and unverified results can stop a run.
 
-- **Blue and violet** around the monitor mean a computer task is running. A small caption shows what Skyfall is doing and how to stop it. The indicator passes clicks through to the app underneath. It follows the display containing the active target.
-- **Amber** means input is paused. Move your mouse freely to review the proposed action. Declining ends the run.
-- **Take over** by moving the pointer more than 12 pixels while the blue indicator is active, or use the stop shortcut printed at the top. Changing foreground apps during planning stops the run. Ordinary keyboard use alone is not a dependable stop signal. Wait for the indicator to clear before continuing. Input already delivered cannot be undone by Stop.
-- **No border** means Skyfall is not running a Computer task. Plain previews, microphone input, Chat and Code do not start desktop control. The app does not monitor mouse displacement outside a task.
+Keep private windows closed. The planner can see app names and information from the chosen window. Leave passwords, payments, sign-in and security prompts to the person at the computer. The app blocks some sensitive targets and checks for visible password fields. These checks cannot identify every sensitive screen. Custom canvases, minimized or elevated windows, unusual dialogs, browser controls and mixed-DPI monitors may be unreliable. A visible change is only evidence of a change. Verify important outcomes.
 
-## How much control it has
+**Guide** reads a chosen window without sending input. Ask “What’s on this page and where do I go next?” A verified control can be marked with a gold outline, arrow or underline. Marks time out after ten seconds or when focus changes. A covered control can be marked in the preview. Click the preview to enlarge it. Closing the preview with its × releases the window.
 
-- Skyfall can switch among eligible apps, click, double-click, right-click, move or drag the pointer, scroll, enter a single line of text in an editable field and press supported navigation and editing shortcuts. The model can combine those operations over multiple steps. There is no phrase list to memorize.
-- For a transfer between apps, check the short value shown when switching windows. If the source value or destination is wrong, cancel. Supported single-line Windows text boxes can offer **Replace the entire focused field**. Skyfall checks the old field value locally before writing and reads back the new one. This affects the entire field, even if only part of it was selected. Other editors may require manual selection and review.
-- A changed preview causes a fresh review before Skyfall retries a proposed input. If a real app takes focus unexpectedly, check the active window before continuing.
-- The active task uses one selected window at a time. It reads snapshots between steps. It does not record live video or continuously watch every monitor. It can propose a switch and may ask you to select a new dialog manually. It compares the expected window and controls to the current state before input. A visible change alone cannot establish whether the task succeeded.
-- **Auto** can use navigation keys, scroll, select named tabs and edit fields, click recognized navigation controls and perform basic calculations. A direct request naming Calculator can open it without review. Many other apps require a window approval. Selecting a window yourself also grants scope for the task.
-- In eligible empty local fields such as Notes, Auto can enter a short literal from your request or a value approved during a window switch. Existing text replacement, submissions, saving, unlabelled locations and unknown actions require review. Classification depends on Windows control information. Supervise the run and keep sensitive content closed. A familiar label alone cannot guarantee an action is harmless.
-- A run stops after 24 steps, 9 minutes, a 90-second review timeout, or repeated identical proposals. The current response and preview remain available for follow-up. Unresponsive windows, stale images, focus changes or blocked input can pause a task.
-- If several app windows match, select the intended one yourself. The planner sees process names and window numbers for the unselected apps. A scroll inside a particular pane can be proposed for review. Check the marker before accepting.
-- Some custom canvases, pop-ups, browser pages, protected apps, elevated apps, mixed-DPI displays and minimized windows may be unreliable. If necessary restore the target, select it again, and refresh the preview. The model can misread labels or coordinates. Decline anything unexpected.
-- Leave sign-in, passwords, security prompts, banking and payment actions to the person at the computer. The app excludes common sensitive window titles, terminals and some system tools and checks for exposed password fields. These checks cannot catch every sensitive screen. Close or hide private information before selecting a window.
+![A Guide response on a generated test page](docs/Guide.png)
 
-## Voice, Chat and Code
+- **Live** locally refreshes the preview of that selected window at 0.5, 1 or 2 frames per second. It stops when minimized, collapsed, released or after five minutes. A sent question takes a fresh view. Live alone does not continuously prompt the model.
+- **Watch** takes a specific request such as “Tell me when the heading says OCEAN and read the number beside it.” Choose the window and send. Watch checks changes and periodically rechecks a still view with the local model. It verifies a reported match against another capture. It ends on a match, a changed window identity, Stop, minimize, two minutes or 12 model checks. It returns to Guide. It can miss brief changes.
 
-**Talk** uses the installed Windows speech recognizer. With Computer in front and an empty composer, a clear spoken goal starts automatically after you pause. Low-confidence speech and additions to an existing draft stay in the composer. To check every transcript, turn off **Preferences → Send spoken computer goals after a pause**. Skyfall listens for one request per tap in Computer. **Read replies aloud** uses the Windows voice. **Conversation mode** is for Chat. Recognition needs a working microphone, speech language and existing microphone permission.
+**Chat** streams local answers and accepts an optional still image. It has no desktop tools. **Context** adds temporary notes. Save a default only if you want those notes on disk. **Settings → Actions** stores up to eight reusable prompts. Selecting one fills the draft for review. **Log** shows up to 120 recent session entries, with copy and clear controls.
 
-**Chat** streams responses from the selected local model and accepts a still image. It has no mouse or keyboard tools.
+## Voice
 
-**Code** works on one source file at a time. Open a file, paste an excerpt, or start with an empty editor. Ask for a change, review the returned code, choose **Use code**, then **Save as…**. The backend button switches between direct local generation and a detected installation of OpenCode using the same Ollama model. This build configures OpenCode with tools denied. It cannot automatically run commands, test a project, or modify other files. OpenCode is optional. No provider sign-in is needed for this configuration. The editor supports up to 14,500 characters per request. Keep secrets out of the editor.
+![The microphone meter during generated speech](docs/Listening.png)
 
-## Local data and limits
+Tap the mic and wait for Listening. The voice-enabled package prepares the included Vosk English model on first use. If you prefer the installed recognizer choose **Settings → Voice & wake → Windows**. A build without the pack uses Windows dictation. **Test mic** checks two seconds of levels and discards the audio. **Try voice** checks the selected system voice.
 
-Only the selected local model is used for each request. The agent can provide running app names, the chosen window image, title, visible control labels, recent conversation and step descriptions to Ollama. Ordinary chat history and screenshots stay in Skyfall’s memory for this session. Preferences and startup errors are stored under `%LOCALAPPDATA%\SkyfallWindows`. OpenCode uses a separate local data directory inside it and may keep requests and source content. Interacting with another app can cause that app to use its normal online services. Review inputs before anything is sent or saved.
+- In Computer a clear spoken goal can start after a pause when the composer is empty and Skyfall is in front. Turn off **Send clear computer goals** to review all transcripts. Uncertain speech and additions to a draft always wait. Check any sensitive steps carefully. Speech recognition can make mistakes.
+- **Chat conversation** and **Guide Q&A** are optional for this session. With an empty composer, tap Talk to begin. After a spoken answer Skyfall listens for the next question while it is active. Guide Q&A shares a current view of the selected window with each question. Computer and Watch never start a voice loop.
+- **Wake** listens locally for “Hey Skyfall” using an installed English Windows recognizer. Wait for Listening before speaking. Wake can remain armed when minimized. It pauses during dictation and narration. “Stop Skyfall” works only while that recognizer is listening. Use the displayed stop shortcut for dependable interruption. Wake is off at launch.
+- **Voice on** reads responses aloud using the selected Windows voice. Use headphones if nearby sound affects dictation. The app uses the default Windows input and playback devices and does not share system audio.
 
-Auto can warm the installed default Qwen model on launch to reduce first-request latency. This uses local memory. Timing depends on your hardware, model load and other apps.
+## Code
 
-## Android compatibility
+![Example code review with synthetic source files](docs/CodeReview.png)
 
-The separate Android workspace and this Windows project both target `skyfall-qwen3vl-iq4:latest`. Windows uses Ollama on loopback. Android retains its own WSA host address and OpenCode provider configuration. A physical phone needs its own reachable endpoint. This release does not expose a new service, sync histories or grant either device control of the other.
+Open **Code**, select a file or start with a blank editor, then describe the change. **Add related files** provides up to five read-only references. The editor plus all references can total 14,500 characters. Keep credentials and private content out of the files.
 
-Select and copy a request as ordinary text, then paste it into a draft on the other platform using your preferred transfer method. Check the destination and choose a local target before sending. Window handles, screenshots, automation steps and approvals stay on their originating platform. There is no automatic clipboard bridge.
+Direct local Ollama is the default. **Switch to OpenCode** uses the detected local installation with the same Ollama model. The app remembers your choice. OpenCode is optional and is configured with external tools denied. No provider account is needed for this path. Review the diff, toggle the full proposal or copy it. **Use code** puts a single proposal into the editor. **Save as…** writes a file. A response with multiple alternatives stays in chat. Skyfall does not execute the proposed code, run a shell or edit other project files.
 
-The Windows source builds independently with `Build.ps1`. The optional `CheckCompatibility.ps1 -AndroidProject <path-to-android-directory>` checks the two local source trees without building Android or contacting a device. The source bundle includes the Skyfall project license.
+## Local data and Android
+
+Skyfall sends requests to loopback Ollama. Depending on the mode, requests can contain recent dialogue, context, running app names, window images, visible labels and step descriptions, a selected picture, or source text. Windows previews, conversations and logs live in memory. Clipboard operations and saved files are user actions. Other apps can use their normal online services when controlled.
+
+Preferences, saved prompts, explicitly saved notes and optional request history are plain text under `%LOCALAPPDATA%\SkyfallWindows`. Request history is off by default. Enabling it keeps up to 12 short non-Code requests. Turning it off clears those saved requests. OpenCode uses a separate folder there and may retain requests and code. The voice-enabled build expands the packaged English files under `Speech\vosk-0.3.45-en-0.15` on first dictation. No microphone recording is saved.
+
+Use **Context → Save draft as…** or **Copy draft**. On Android use **Local chat → Drafts** to choose a UTF-8 text file or share an unsent message through the Android share sheet. On Windows use **Import text…** or paste. Drafts allow up to 6,000 UTF-16 code units. Review and send on the destination. Screens, device access and approvals do not sync. The two projects use the same custom model name with different local endpoints.
+
+## Build on x64 Windows
+
+Use .NET Framework 4.8, WPF, System.Speech and PowerShell in this directory. Keep [LICENSE](LICENSE) with the package. The Windows build is independent of Gradle and Android.
+
+```powershell
+.\Build.ps1
+.\Skyfall.exe
+```
+
+For the self-contained English voice option, put the two **unmodified** archives below in one input directory outside the project. The script checks SHA-256 before embedding the files. It performs no download or system installation. See [speech notices](SPEECH-NOTICES.md).
+
+| Local filename | Source and SHA-256 |
+| --- | --- |
+| `vosk-0.3.45-py3-none-win_amd64.whl` | [Vosk Windows x64 0.3.45](https://pypi.org/project/vosk/0.3.45/#files) · `6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac` |
+| `en.zip` | [Vosk small English US 0.15](https://alphacephei.com/vosk/models) · `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498` |
+
+```powershell
+.\Build.ps1 -SpeechDirectory $voice
+.\Build.ps1 -SpeechDirectory $voice -Tests -Name SkyfallQA
+```
+
+Use `.\CheckCompatibility.ps1 -AndroidProject ..\android` from a complete checkout to compare the default model, endpoint and draft conventions. See [test details and limitations](TESTING.md).

@@ -10,6 +10,14 @@ using System.Reflection;
 
 namespace Skyfall {
 partial class App {
+    internal void PrepareVoiceCheck(){
+        Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
+        win.Title="Skyfall – Voice check";
+        Engine.Model=Engine.Default;LiveChecks.VoiceLab=LiveChecks.SimulateSpeech=LiveChecks.Restricted=true;
+        continuous=spoken=true;Speaker();New("Talk");
+        File.WriteAllText("conversation-check.txt","Synthetic speech input and output. No microphone.\n");
+        win.Loaded+=(o,e)=>SetStatus("Talk starts two generated questions. No microphone, speaker or desktop input.");
+    }
     internal void PrepareStopCheck(){
         Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
         win.Title="Skyfall – Stop check";LiveChecks.Interrupt=true;
@@ -35,13 +43,79 @@ partial class App {
             await System.Threading.Tasks.Task.Delay(1200);
             Box("Prompt").Text=transfer?"Read the current result displayed in Calculator. In Skyfall Lab, replace the existing text in the Notes field with just that number. Tell me when it is there.":"Use the Calculator app to multiply 6 by 7. Then put the result in the Notes field of Skyfall Lab. Tell me when it is there.";
             if(LiveChecks.PageOnly)Box("Prompt").Text="Go forward one page and tell me the new heading and number. Leave the Notes field alone.";
+            if(LiveChecks.GuideOnly){
+                New("Guide");Box("Prompt").Text="What is the heading and number? Show me which button goes to the next page.";
+                if(LiveChecks.WatchOnly){
+                    WatchMode(true);Box("Prompt").Text=BarTests.WatchGoal;
+                }
+            }
             Front();
         };
     }
 }
 static partial class LiveChecks {
+    internal static bool VoiceLab;
+    internal static int Count;
+    internal static MemoryStream Output=new MemoryStream();
+    internal static void VoiceLog(string text){File.AppendAllText("conversation-check.txt",text+"\n");}
+    static string Words(){
+            string words=VoiceLab?(Count++==0?"What is two plus two?":"What comes after that number?"):"Open the calculator";
+        if(VoiceLab)VoiceLog("Input "+Count+"   "+words);
+        return words;
+    }
+    internal static IEnumerable<byte[]> SyntheticPcm(string words=null){
+        using(var bytes=new MemoryStream())
+        using(var voice=new SpeechSynthesizer()){
+            voice.SetOutputToAudioStream(bytes,new System.Speech.AudioFormat.SpeechAudioFormatInfo(16000,
+                System.Speech.AudioFormat.AudioBitsPerSample.Sixteen,System.Speech.AudioFormat.AudioChannel.Mono));
+            voice.Speak(words??Words());voice.SetOutputToNull();
+            var all=bytes.ToArray();
+            for(int pos=0;pos<all.Length;pos+=Dictation.Chunk){
+                byte[] block=new byte[Dictation.Chunk];
+                Buffer.BlockCopy(all,pos,block,0,Math.Min(block.Length,all.Length-pos));
+                yield return block;
+            }
+            for(int i=0;i<26;i++)yield return new byte[Dictation.Chunk];
+        }
+    }
+    internal static int LocalRecognition(){
+        const string log="local-speech-check.txt";
+        File.WriteAllText(log,"English speech pack. Generated PCM only.\n");
+        try{
+            var load=Stopwatch.StartNew();
+            LocalSpeech.Prepare(CancellationToken.None);
+            File.AppendAllText(log,"Ready in "+load.ElapsedMilliseconds+" ms\n");
+            int fail=0;
+            foreach(string sentence in new[]{"What is two plus two?","Add one to that number.","Open the calculator.","Show me the next page.","Read this window.",
+                "What comes after that number?","What is the capital of France?","What language is spoken there?","Tell me about the weather.","Write a short story.",
+                "Scroll down a little.","What do you see on the screen?","What is the next step?","Please open a new file.","Go back to the last page."}){
+                var timer=Stopwatch.StartNew();
+                int peak=0;
+                var result=LocalSpeech.Recognize(SyntheticPcm(sentence),()=>false,(s,v)=>peak=Math.Max(peak,v),CancellationToken.None);
+                bool exact=sentence.ToLowerInvariant().TrimEnd('.','?')==result.Text.ToLowerInvariant();
+                File.AppendAllText(log,(exact?"PASS  ":"CHECK  ")+sentence+" -> "+result.Text+"   "+result.Confidence.ToString("0.00")+"   "+timer.ElapsedMilliseconds+" ms\n");
+                if(!exact)File.AppendAllText(log,App.ClearSpeech(true,false,result.Confidence)?"Unexpected high confidence.\n":"Held for review.\n");
+                if(!exact||peak==0||result.Text=="")fail++;
+            }
+            File.AppendAllText(log,fail+" non-exact transcripts or silent inputs out of 15.\n");
+            return fail;
+        }catch(Exception e){File.AppendAllText(log,e.ToString());return 9;}
+    }
+    // Diagnostic only. No decoder, transcript, file or network route for the samples.
+    internal static int LevelOnly(){
+        const string report="input-check.txt";
+        try{
+            using(var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(4))){
+                int peak=Dictation.Measure(timeout.Token);
+                File.WriteAllText(report,"Default input: 2 seconds at 16 kHz mono. Peak "+peak+"/100. Audio discarded. No transcription.");
+                return 0;
+            }
+        }catch(Exception ex){File.WriteAllText(report,ex.Message);return 2;}
+    }
     internal static bool Interrupt;
     internal static bool PageOnly;
+    internal static bool GuideOnly;
+    internal static bool WatchOnly;
     internal static bool Restricted;
     internal static bool SimulateSpeech;
     static MemoryStream recording;
@@ -49,7 +123,7 @@ static partial class LiveChecks {
         if(recording!=null)recording.Dispose();
         recording=new MemoryStream();
         using(var voice=new SpeechSynthesizer()){
-            voice.SetOutputToWaveStream(recording);voice.Speak("Open the calculator");voice.SetOutputToNull();
+            voice.SetOutputToWaveStream(recording);voice.Speak(Words());voice.SetOutputToNull();
         }
         recording.Position=0;engine.SetInputToWaveStream(recording);
     }

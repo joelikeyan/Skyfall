@@ -136,6 +136,15 @@ sealed class DesktopGlow : IDisposable {
         }
         return true;
     }
+    internal static void ShowPassive(Window window){
+        var h=new WindowInteropHelper(window).EnsureHandle();
+        const int flags=NoActivate|Transparent|Tool;
+        SetStyle(h,Style,GetStyle(h,Style)|flags);
+        window.Show();
+        if((GetStyle(h,Style)&(flags|Layered))!=(flags|Layered)){
+            window.Close();throw new InvalidOperationException("Windows could not make the highlight click-through.");
+        }
+    }
     void Show(bool paused){
         for(int i=0;i<4;i++){
             TextBlock text;
