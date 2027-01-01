@@ -116,7 +116,7 @@ static class LocalSpeech {
         return new Utterance{Text=Engine.Get(result,"text").Trim(),Confidence=n==0?0:0.65f*(sum/n)+0.35f*min};
     }
     internal const int Rate=16000;
-    internal static Utterance Recognize(IEnumerable<byte[]> audio,Func<bool> finish,Action<string,int> update,CancellationToken ct){
+    internal static Utterance Recognize(IEnumerable<byte[]> audio,Func<bool> finish,Action<string,int> update,CancellationToken ct,bool conversation=false){
         if(!Ready)throw new InvalidOperationException("Offline speech is not ready.");
         IntPtr r=vosk_recognizer_new(model,Rate);
         if(r==IntPtr.Zero)throw new InvalidOperationException("Couldn’t create an English recognizer.");
@@ -126,7 +126,7 @@ static class LocalSpeech {
             // begins immediately after the microphone opens.
             var lead=new byte[Rate/2];
             vosk_recognizer_accept_waveform(r,lead,lead.Length);
-            int total=0;bool started=false;string partial="";
+            int total=0,quiet=0,stable=0,peak=0;bool started=false;string partial="";
             foreach(var block in audio){
                 ct.ThrowIfCancellationRequested();
                 if(block.Length==0)continue;
@@ -138,13 +138,21 @@ static class LocalSpeech {
                     if(result.Text!="")return result;
                 }
                 string next=Engine.Get(Decode(vosk_recognizer_partial_result(r)),"partial");
+                bool unchanged=next.Length>0&&next==partial;
+                stable=unchanged?stable+block.Length:0;
                 if(next!=""){started=true;partial=next;}
-                update(partial,Dictation.Level(block));
+                int level=Dictation.Level(block);
+                peak=Math.Max(peak,level);
+                quiet=level<=Math.Min(18,peak/4)?quiet+block.Length:0;
+                update(partial,level);
                 if(finish()||!started&&total>=Rate*2*10)break;
                 if(total>=Rate*2*45){
                     var longText=Final(vosk_recognizer_final_result(r));
                     longText.Confidence=0;return longText;
                 }
+                // A stable phrase and 480 ms of quiet can end a Chat turn early.
+                // Moving hypotheses, noisy rooms and all action goals use the decoder's endpoint.
+                if(conversation&&peak>=32&&started&&quiet>=Rate*2*480/1000&&stable>=Rate*2*160/1000)break;
             }
             ct.ThrowIfCancellationRequested();
             var last=Final(vosk_recognizer_final_result(r));

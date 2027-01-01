@@ -36,7 +36,7 @@ partial class App {
         ResumeWake();
     }
     void ResumeWake(){
-        if(!wakeEnabled||wakeEar!=null||hearing||speaking||closing||voiceOn)return;
+        if(!wakeEnabled||wakeEar!=null||hearing||speaking||closing||voiceOn||interruptForVoice)return;
         try{
             var current=WakeRecognizer();wakeEar=current;
             current.SpeechRecognized+=(o,e)=>{
@@ -59,8 +59,9 @@ partial class App {
         RefreshBar();
     }
     void ResetVoice(){
-        speaking=false;waitingSpeech=false;
-        if(mouth!=null){var old=mouth;mouth=null;old.SpeakAsyncCancelAll();old.Dispose();}
+        CancelPlayback();voiceOn=false;
+        if(mouth!=null){var old=mouth;mouth=null;old.Dispose();}
+        SetBusy(Busy);
         ResumeWake();
     }
     void SelectVoice(){

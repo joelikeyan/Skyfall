@@ -14,9 +14,9 @@ partial class App {
         Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
         win.Title="Skyfall – Voice check";
         Engine.Model=Engine.Default;LiveChecks.VoiceLab=LiveChecks.SimulateSpeech=LiveChecks.Restricted=true;
-        continuous=spoken=true;Speaker();New("Talk");
+        continuous=false;spoken=true;Speaker();New("Talk");
         File.WriteAllText("conversation-check.txt","Synthetic speech input and output. No microphone.\n");
-        win.Loaded+=(o,e)=>SetStatus("Talk starts two generated questions. No microphone, speaker or desktop input.");
+        win.Loaded+=(o,e)=>SetStatus("Talk live starts two generated questions. No microphone, speaker or desktop input.");
     }
     internal void PrepareStopCheck(){
         Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
@@ -30,9 +30,10 @@ partial class App {
         Engine.Model=Engine.Default;spoken=false;Speaker();
         LiveChecks.Restricted=true;
         File.WriteAllText("indicator-check.txt","Skyfall desktop QA, synthetic task only\n");
-        if(Environment.GetCommandLineArgs().Contains("--spoken")){
+        if(LiveChecks.SpokenLab||Environment.GetCommandLineArgs().Contains("--spoken")){
             LiveChecks.SimulateSpeech=true;
-            win.Loaded+=(o,e)=>SetStatus("Voice test · Talk uses the synthetic phrase, with no microphone input.");
+            spoken=true;Speaker();
+            win.Loaded+=(o,e)=>SetStatus("Talk uses generated speech to open Calculator. No microphone or speaker.");
             return;
         }
         win.Loaded+=async(o,e)=>{
@@ -55,6 +56,7 @@ partial class App {
 }
 static partial class LiveChecks {
     internal static bool VoiceLab;
+    internal static bool SpokenLab;
     internal static int Count;
     internal static MemoryStream Output=new MemoryStream();
     internal static void VoiceLog(string text){File.AppendAllText("conversation-check.txt",text+"\n");}
@@ -78,8 +80,8 @@ static partial class LiveChecks {
             for(int i=0;i<26;i++)yield return new byte[Dictation.Chunk];
         }
     }
-    internal static int LocalRecognition(){
-        const string log="local-speech-check.txt";
+    internal static int LocalRecognition(bool conversation=false){
+        string log=conversation?"conversation-speech-check.txt":"local-speech-check.txt";
         File.WriteAllText(log,"English speech pack. Generated PCM only.\n");
         try{
             var load=Stopwatch.StartNew();
@@ -91,7 +93,7 @@ static partial class LiveChecks {
                 "Scroll down a little.","What do you see on the screen?","What is the next step?","Please open a new file.","Go back to the last page."}){
                 var timer=Stopwatch.StartNew();
                 int peak=0;
-                var result=LocalSpeech.Recognize(SyntheticPcm(sentence),()=>false,(s,v)=>peak=Math.Max(peak,v),CancellationToken.None);
+                var result=LocalSpeech.Recognize(SyntheticPcm(sentence),()=>false,(s,v)=>peak=Math.Max(peak,v),CancellationToken.None,conversation);
                 bool exact=sentence.ToLowerInvariant().TrimEnd('.','?')==result.Text.ToLowerInvariant();
                 File.AppendAllText(log,(exact?"PASS  ":"CHECK  ")+sentence+" -> "+result.Text+"   "+result.Confidence.ToString("0.00")+"   "+timer.ElapsedMilliseconds+" ms\n");
                 if(!exact)File.AppendAllText(log,App.ClearSpeech(true,false,result.Confidence)?"Unexpected high confidence.\n":"Held for review.\n");
@@ -154,6 +156,17 @@ static partial class LiveChecks {
         var calc=new Target{App="Calculator",Title="Calculator",IsCalculator=true};
         var apps=new List<Target>{calc};
         test(!ActionPolicy.MaySwitch("Look at this",calc,apps),"No automatic unrelated app switch");
+        var panel=Tests.Card(0);panel.Active=true;
+        test(ActionPolicy.HasLabels(panel),"Small active native panel can use visible labels");
+        panel.Active=false;test(!ActionPolicy.HasLabels(panel),"Inactive panel cannot take the fast path");
+        panel.Active=true;panel.PartialTree=true;test(!ActionPolicy.HasLabels(panel),"Incomplete UI data needs a fresh visual plan");
+        panel.PartialTree=false;panel.Window.App="msedge";test(!ActionPolicy.HasLabels(panel),"Browsers retain the full planning path");
+        panel.Window.App="Lab";panel.Captions.Add("Account password");
+        test(!ActionPolicy.HasLabels(panel),"Sensitive context excludes the label shortcut");
+        panel.Captions.RemoveAt(1);
+        panel.Controls.Add(panel.Controls[0]);test(!ActionPolicy.HasLabels(panel),"Repeated names rule out a shortcut");
+        panel=Tests.Card(0);var shifted=Tests.Card(0);shifted.Captions[0]="New label";
+        test(!panel.Same(shifted),"Stale labels invalidate a proposed action");
         test(ActionPolicy.MaySwitch("Use Calculator",calc,apps),"Named Calculator eligible");
         var pad=new Frame{Window=calc,Title="Calculator",Active=true,Readout="Display is 0"};
         foreach(string name in new[]{"Nine","Plus","Five","Equals","Multiply by","Seven","Six"})pad.Controls.Add(new ControlInfo{Role="Button",Name=name,Id=pad.Controls.Count+1});

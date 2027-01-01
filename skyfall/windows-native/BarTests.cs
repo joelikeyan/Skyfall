@@ -58,6 +58,7 @@ static class BarTests {
         try{
             var app=new App();
             app.TestViews(check);
+            SpeechChecks(check);
             var frame=Tests.Card(0);var next=Tests.Card(1);
             check(App.CanRefresh(frame,next),"Preview stays in selected window");
             check(WatchFinding.Changed(frame,next),"Watch notices a different page");
@@ -108,6 +109,31 @@ static class BarTests {
             check(ChangeSet.Compare(string.Concat(Enumerable.Repeat("a\n",1700)),string.Concat(Enumerable.Repeat("b\n",1700))).Inserted==1700,"Bounded large diff");
             File.AppendAllText(file,tests+" tests passed.\n");return 0;
         }catch(Exception e){File.AppendAllText(file,e.ToString());return 1;}
+    }
+    static void SpeechChecks(Action<bool,string> check){
+        var heard=new List<string>();
+        var flow=new SpeechFlow(heard.Add);
+        const string sample="  Dr. Green saw 3.14 stars. More are visible! A final word";
+        foreach(int i in Enumerable.Range(1,sample.Length))flow.Push(sample.Substring(0,i));
+        check(heard.SequenceEqual(new[]{"Dr. Green saw 3.14 stars.","More are visible!"}),"First phrases before the end, initials and decimal preserved");
+        flow.Push(sample.Trim(),true);flow.Push(sample,true);
+        check(heard.Count==3&&heard.Last()=="A final word","Flush the final fragment exactly once");
+        heard.Clear();flow=new SpeechFlow(heard.Add);
+        const string fence="\u0060\u0060\u0060";
+        string markdown="Here is a sample.\n"+fence+"cs\nA long block. Keep it quiet.\n"+fence+"\nThat’s it.";
+        foreach(int i in Enumerable.Range(1,markdown.Length))flow.Push(markdown.Substring(0,i));
+        flow.Push(markdown,true);
+        check(heard.SequenceEqual(new[]{"Here is a sample.","Code is shown in the reply.","That’s it."}),"Streamed code block stays silent");
+        heard.Clear();flow=new SpeechFlow(heard.Add);
+        flow.Push("Here. "+fence+"Incomplete code. A secret.",true);
+        check(heard.Count==2&&!heard.Any(t=>t.Contains("Incomplete")),"Unclosed code fence stays silent");
+        heard.Clear();flow=new SpeechFlow(heard.Add);
+        flow.Push("One. Two");flow.Cancel();flow.Push("One. Two. Three.",true);
+        check(heard.SequenceEqual(new[]{"One."}),"Cancelled voice cannot resume on a late packet");
+        heard.Clear();flow=new SpeechFlow(heard.Add);
+        string sentence=string.Join(" ",Enumerable.Repeat("Aurora",45).ToArray());
+        flow.Push(sentence);check(heard.Count>0,"Start a long answer before punctuation");
+        flow.Push(sentence,true);check(string.Join(" ",heard)==sentence,"No skipped or repeated words on long answers");
     }
 }
 partial class App {
@@ -169,6 +195,16 @@ partial class App {
         check(!watchRequested,"Watch cannot carry over into Chat");
         check(ConversationReady,"Chat conversation after opt-in");
         continuous=guideVoice=false;
+        check(Btn("LiveChat").Visibility==Visibility.Visible&&!liveChat,"Talk live is opt-in and visible in Chat");
+        Goal.Text="Draft stays here";
+        ToggleLiveChat();
+        check(!hearing&&!voiceOn&&!liveChat&&Goal.Text=="Draft stays here","Starting live voice cannot discard a draft");
+        Goal.Text="";
+        speaking=true;SetBusy(false);
+        check(StopButton&&Btn("Submit").ToolTip.ToString()=="Stop","Visible Stop stays available through playback");
+        Goal.Text="New question";
+        check(!StopButton&&Btn("Submit").ToolTip.ToString()=="Send","A new typed question can interrupt playback");
+        speaking=false;Goal.Text="";SetBusy(false);
         check(!ConversationReady,"Dictation stays in the composer by default");
         MeterSample(250);check(((Border)Bar<StackPanel>("Meter").Children[6]).Height==22,"Clamp microphone meter");
         MeterSample(-3);check(((Border)Bar<StackPanel>("Meter").Children[6]).Height==4,"Meter handles silence");
@@ -195,6 +231,10 @@ partial class App {
             render(file,width,(int)Math.Ceiling(root.DesiredSize.Height));
         };
         snap("Bar");Compact(true);snap("Mini");Compact(false);
+        ChangeMode("Talk");spoken=true;Speaker();RefreshBar();
+        Reply("For a clear view of the meteor shower, find a dark spot with a wide view of the sky. Give your eyes about 20 minutes to adjust.");
+        SetStatus("Ready for your next question.");snap("Chat");
+        Reply("");SetStatus("");spoken=false;Speaker();ChangeMode("Screen");RefreshBar();
         Bar<ScrollViewer>("Scroll").MaxHeight=356;
         hearing=true;SetBusy(false);SetStatus("Listening · pause to send the goal. Esc cancels.");
         foreach(int value in new[]{4,18,53,86,29,12,3})MeterSample(value);

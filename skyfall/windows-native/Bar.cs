@@ -79,10 +79,11 @@ partial class App {
         On("Watch",()=>WatchMode(!watchRequested));
         On("Access",()=>{if(mode=="Screen")ToggleAuto();else if(mode=="Guide")Modes();else if(mode=="Code")OpenSource();else New("Talk");});
         On("Wake",ToggleWake);
+        On("LiveChat",ToggleLiveChat);
         On("Read",()=>{spoken=!spoken;if(!spoken)Quiet();Speaker();SavePrefs();RefreshBar();});
         On("Dismiss",DismissResult);
-        On("Record",()=>{if(small)Compact(false);Listen();});
-        On("Submit",async()=>{if(Busy)Stop();else if(hearing)Listen();else await SubmitBar();});
+        On("Record",()=>{if(small)Compact(false);TalkNow();});
+        On("Submit",async()=>{if(StopButton)Stop();else if(hearing)Listen();else await SubmitBar();});
         Bar<Image>("Thumb").MouseLeftButtonUp+=(o,e)=>{
             if(shot==null||Busy||hearing)return;SwitchView(false);
             UI<Image>("Zoomed").Source=UI<Image>("Snapshot").Source;Show("Zoom",true);
@@ -283,22 +284,29 @@ partial class App {
         StyleButton(Btn("Pin"),pinned);StyleButton(Btn("InkToggle"),showInk);StyleButton(Btn("Follow"),following,true);
         Visible("InkToggle",mode=="Guide"&&!watchRequested);Visible("Erase",ink!=null);
         Visible("Follow",Desktop&&target!=null&&!watchRequested);
+        Visible("LiveChat",mode=="Talk");
+        Btn("LiveChat").Content=Icon(liveChat?"\uE71A":"\uE720",liveChat?"End talk":"Talk live");
+        AutomationProperties.SetName(Btn("LiveChat"),liveChat?"End talk":"Talk live");
+        Btn("LiveChat").ToolTip=liveChat?"End this voice conversation":"Speak with Skyfall. Listening resumes after each reply. Esc ends it.";
+        Btn("LiveChat").IsEnabled=liveChat||idle;
+        StyleButton(Btn("LiveChat"),true,liveChat);
         Visible("Watch",mode=="Guide"&&ink==null);
         Btn("Watch").IsEnabled=idle;Btn("Watch").Content=watchRequested?(Busy?"Watching":"Watch next"):"Watch";
         StyleButton(Btn("Watch"),watchRequested,true);
         foreach(var s in new[]{"Mode","Model","Access","Pick","Follow","InkToggle","Wake","Studio","Fold","Read"})Btn(s).IsEnabled=idle;
-        Btn("Record").IsEnabled=!Busy||voiceOn;
+        Btn("Record").IsEnabled=!Busy||voiceOn||CanInterrupt;
         Visible("Meter",hearing);
         if(!hearing)foreach(Border b in Bar<StackPanel>("Meter").Children)b.Height=4;
-        Btn("Record").Content=hearing||voiceOn?"\uE71A":"\uE720";
-        Btn("Record").ToolTip=hearing||voiceOn?"End voice":"Talk to Skyfall";
+        bool interrupt=CanInterrupt||speaking&&!Busy;
+        Btn("Record").Content=interrupt?"\uE720":hearing||voiceOn?"\uE71A":"\uE720";
+        Btn("Record").ToolTip=interrupt?"Interrupt and speak":hearing||voiceOn?"End voice":"Talk to Skyfall";
         StyleButton(Btn("Record"),hearing||voiceOn,true);
-        Btn("Submit").Content=Busy?"\uE71A":hearing?"\uE73E":"\uE74A";
-        Btn("Submit").ToolTip=Busy?"Stop":hearing?"Finish speaking":"Send";
+        Btn("Submit").Content=StopButton||hearing&&voiceOn?"\uE71A":hearing?"\uE73E":"\uE74A";
+        Btn("Submit").ToolTip=StopButton?"Stop":hearing&&voiceOn?"End voice":hearing?"Finish speaking":"Send";
         foreach(var s in new[]{"Submit","Record","Pin"})AutomationProperties.SetName(Btn(s),Btn(s).ToolTip.ToString());
-        Btn("Submit").SetResourceReference(Control.BackgroundProperty,Busy?"Danger":"Accent");
+        Btn("Submit").SetResourceReference(Control.BackgroundProperty,StopButton?"Danger":"Accent");
         Goal.IsReadOnly=hearing;
-        Bar<TextBlock>("StopHint").Text=Busy||hearing||wakeEnabled?(hotkey?stopChord:"Esc")+" to stop":
+        Bar<TextBlock>("StopHint").Text=Busy||hearing||speaking||wakeEnabled?(hotkey?stopChord:"Esc")+" to stop":
             Desktop&&grabShortcut?"Ctrl + Alt + Space to select":showBarKey?"Ctrl + Alt + F to show":"Enter to send";
         Bar<StackPanel>("Contents").IsEnabled=pane=="Log"||idle;
         UpdateNav();BarMessage();

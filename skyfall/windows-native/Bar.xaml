@@ -125,6 +125,7 @@
       <TextBlock Name="PickLabel" MaxWidth="165" TextTrimming="CharacterEllipsis"/>
      </Button>
      <Button Name="Follow" ToolTip="Refresh this window's preview locally while the bar is open"/>
+     <Button Name="LiveChat" Visibility="Collapsed" ToolTip="Start a local spoken conversation. Pause after each question. Esc ends it."/>
      <Button Name="Watch" ToolTip="Ask local Qwen to check for a visible change for up to two minutes. View only."/>
      <Button Name="InkToggle" ToolTip="Show click-through marks in Guide"/>
      <Button Name="Erase" Content="Clear ink" ToolTip="Remove the current on-screen mark" Visibility="Collapsed"/>

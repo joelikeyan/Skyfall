@@ -1,6 +1,6 @@
 # Skyfall Android 0.6.2 preview
 
-The launcher opens a chat and coding workspace adapted from [Buddy 3.1.1](https://github.com/ghorbelhamdi/buddy-android/tree/18731f63598cdef629fd02f7fc4c6453637a2c76). The Android app ID is `io.github.joelikeyan.skyfall`, version code 9. The Java namespace and launcher `app.buddy.assistant.MainActivity` retain upstream names for native integration. The original Kotlin quick tools remain for reference. [Windows 0.9.0](skyfall/windows-native/README.md) builds independently.
+The launcher opens a chat and coding workspace adapted from [Buddy 3.1.1](https://github.com/ghorbelhamdi/buddy-android/tree/18731f63598cdef629fd02f7fc4c6453637a2c76). The Android app ID is `io.github.joelikeyan.skyfall`, version code 9. The Java namespace and launcher `app.buddy.assistant.MainActivity` retain upstream names for native integration. The original Kotlin quick tools remain for reference. [Skyfall for Windows](skyfall/windows-native/README.md) builds independently.
 
 ## Start with Local chat
 

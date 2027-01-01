@@ -38,6 +38,9 @@ sealed class Frame {
     public int[] Sample;
     public List<ControlInfo> Controls=new List<ControlInfo>();
     public List<string> Disabled=new List<string>();
+    // Small, visible static labels only. Field values never enter this list.
+    internal readonly List<string> Captions=new List<string>();
+    internal bool PartialTree;
     public string Labels(){return string.Join("\n",Controls.Select(c=>c.Describe()));}
     public string Focused;
     public bool Active;
@@ -55,7 +58,7 @@ sealed class Frame {
     public bool Same(Frame next){
         if(next==null||Window.Handle!=next.Window.Handle||Window.Pid!=next.Window.Pid||Bounds!=next.Bounds||Title!=next.Title)return false;
         if(Labels()!=next.Labels()||!Disabled.SequenceEqual(next.Disabled))return false;
-        if(Readout!=next.Readout)return false;
+        if(Readout!=next.Readout||PartialTree!=next.PartialTree||!Captions.SequenceEqual(next.Captions))return false;
         int changed=0;
         for(int i=0;i<Sample.Length;i++){
             int a=Sample[i],b=next.Sample[i];
@@ -239,12 +242,13 @@ static class Computer {
                 throw new InvalidOperationException("The hosted app changed. Select the window again.");
         }
     }
-    static void FocusGuard(Target w){
+    static AutomationElement FocusGuard(Target w){
         Check(w);
         if(GetForegroundWindow()!=w.Handle)throw new InvalidOperationException("Windows kept another app in front. Bring the selected window forward, then retry. No input sent.");
         var focus=AutomationElement.FocusedElement;
         if(focus==null||focus.Current.IsPassword||!w.Owns(focus.Current.ProcessId))
             throw new InvalidOperationException("Cannot verify the focused control. No input sent.");
+        return focus;
     }
     static Rectangle Bounds(Target w){
         Rect r;if(!GetWindowRect(w.Handle,out r))throw new InvalidOperationException("Window unavailable.");
@@ -299,13 +303,12 @@ static class Computer {
         using(var small=new Bitmap(src,Math.Max(1,(int)(src.Width*scale)),Math.Max(1,(int)(src.Height*scale))))
         using(var stream=new MemoryStream()){small.Save(stream,ImageFormat.Jpeg);return stream.ToArray();}
     }
-    public static Frame Capture(Target w,bool controls){
+    public static Frame Capture(Target w,bool controls,bool makePreview=true){
         Check(w);var f=new Frame{Window=w,Title=Title(w.Handle),Bounds=Bounds(w)};
         if(GetForegroundWindow()==w.Handle){
             f.Active=true;
-            FocusGuard(w);
-            var ae=AutomationElement.FocusedElement;
-            if(ae!=null&&w.Owns(ae.Current.ProcessId)&&!ae.Current.IsPassword){
+            var ae=FocusGuard(w);
+            if(ae!=null){
                 f.Focused=string.Join(".",ae.GetRuntimeId());
                 var kind=ae.Current.ControlType;
                 f.CanType=kind==ControlType.Edit||kind==ControlType.Document||kind==ControlType.ComboBox;
@@ -332,23 +335,44 @@ static class Computer {
                 f.Readout=result.Current.Name;
         }
         if(controls){
-            var query=new OrCondition(new[]{ControlType.Button,ControlType.CheckBox,ControlType.RadioButton,ControlType.Edit,ControlType.MenuItem,ControlType.ComboBox,ControlType.TabItem,ControlType.ListItem,ControlType.Hyperlink,ControlType.TreeItem}.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray());
-            var elems=root.FindAll(TreeScope.Descendants,query);
+            var types=new List<ControlType>{ControlType.Button,ControlType.CheckBox,ControlType.RadioButton,ControlType.Edit,ControlType.MenuItem,ControlType.ComboBox,ControlType.TabItem,ControlType.ListItem,ControlType.Hyperlink,ControlType.TreeItem};
+            bool labels=!w.IsCalculator&&ActionPolicy.LocalPanel(w,f.Title);
+            if(labels)types.AddRange(new[]{ControlType.Text,ControlType.Document,ControlType.Image,ControlType.DataGrid});
+            var query=new OrCondition(types.Select(t=>(Condition)new PropertyCondition(AutomationElement.ControlTypeProperty,t)).ToArray());
+            // Fetch a consistent property snapshot in one UI Automation call rather
+            // than making a cross-process call for every property of every key.
+            var cache=new CacheRequest{AutomationElementMode=AutomationElementMode.None,TreeScope=TreeScope.Element};
+            foreach(var property in new[]{AutomationElement.IsOffscreenProperty,AutomationElement.IsPasswordProperty,
+                AutomationElement.ProcessIdProperty,AutomationElement.BoundingRectangleProperty,AutomationElement.NameProperty,
+                AutomationElement.ControlTypeProperty,AutomationElement.IsEnabledProperty,AutomationElement.HasKeyboardFocusProperty})cache.Add(property);
+            AutomationElementCollection elems;
+            using(cache.Activate())elems=root.FindAll(TreeScope.Descendants,new AndCondition(query,
+                new PropertyCondition(AutomationElement.IsOffscreenProperty,false),
+                new PropertyCondition(AutomationElement.IsPasswordProperty,false)));
             foreach(AutomationElement e in elems){
-                if(f.Controls.Count>=90)break;
+                if(f.Controls.Count>=90){f.PartialTree=true;break;}
                 try{
-                    var c=e.Current;if(c.IsOffscreen||c.IsPassword||!w.Owns(c.ProcessId))continue;
+                    var c=e.Cached;if(c.IsOffscreen||c.IsPassword||!w.Owns(c.ProcessId)){f.PartialTree=true;continue;}
+                    if(c.ControlType==ControlType.Document||c.ControlType==ControlType.Image||c.ControlType==ControlType.DataGrid){f.PartialTree=true;continue;}
                     var b=c.BoundingRectangle;
                     if(b.IsEmpty||b.Width<5||b.Height<5)continue;
                     var box=new Rectangle((int)b.Left,(int)b.Top,(int)b.Width,(int)b.Height);
                     if(!f.Bounds.Contains(box))continue;
+                    if(c.ControlType==ControlType.Text){
+                        var caption=(c.Name??"").Trim();
+                        if(caption.Length==0)continue;
+                        if(caption.Length>120||f.Captions.Count>=8||caption.Any(char.IsControl)||Private.IsMatch(caption))f.PartialTree=true;
+                        else f.Captions.Add(caption);
+                        continue;
+                    }
                     var label=(c.Name??"").Trim().Replace('\n',' ');
-                    if(string.IsNullOrEmpty(label))continue;
+                    if(string.IsNullOrEmpty(label)){f.PartialTree=true;continue;}
+                    if(label.Length>80)f.PartialTree=true;
                     var entry=new ControlInfo{Id=f.Controls.Count+1,Role=c.ControlType.ProgrammaticName.Substring(12),Name=label.Substring(0,Math.Min(80,label.Length)),Box=box};
                     if(!c.IsEnabled){if(f.Disabled.Count<25)f.Disabled.Add(entry.Role+" "+entry.Name);continue;}
                     f.Controls.Add(entry);
                     if(c.HasKeyboardFocus)f.FocusLabel=entry.Describe();
-                }catch(ElementNotAvailableException){}
+                }catch(ElementNotAvailableException){f.PartialTree=true;}
             }
         }
         using(var b=new Bitmap(f.Bounds.Width,f.Bounds.Height,PixelFormat.Format24bppRgb)){
@@ -365,7 +389,7 @@ static class Computer {
                 var p=b.GetPixel(x,y);f.Sample[i]=p.ToArgb();if(p.R+p.G+p.B>40)high++;
             }
             if(high<65)throw new InvalidOperationException("The window returned a blank preview. Restore it or try another app.");
-            f.Picture=Picture(b);
+            if(makePreview)f.Picture=Picture(b);
         }
         Check(w);
         if(Bounds(w)!=f.Bounds||Title(w.Handle)!=f.Title)throw new InvalidOperationException("The window changed during capture. Try again.");
@@ -404,7 +428,7 @@ static class Computer {
         if(automatic&&plan.Active&&GetForegroundWindow()!=w.Handle)
             throw new InvalidOperationException("Focus changed while planning. I paused before sending input.");
         Focus(w,ct);
-        var now=Capture(w,true);ct.ThrowIfCancellationRequested();
+        var now=Capture(w,true,false);ct.ThrowIfCancellationRequested();
         if(!plan.Same(now))throw new StaleFrameException();
         if(s.Control!=null&&!now.Controls.Any(b=>b.Name==s.Control.Name&&b.Role==s.Control.Role&&b.Box==s.Control.Box))
             throw new InvalidOperationException("The proposed control changed. Stopped.");
@@ -442,7 +466,7 @@ static class Computer {
         var p=At(now.Bounds,s.X,s.Y);
         PointGuard(now,p);
         pointer.Move(p,ct);
-        Thread.Sleep(95);ct.ThrowIfCancellationRequested();
+        Thread.Sleep(automatic&&s.Control!=null?45:95);ct.ThrowIfCancellationRequested();
         if(s.Kind=="move")return;
         FocusGuard(w);PointGuard(now,p);
         var actual=System.Windows.Forms.Cursor.Position;

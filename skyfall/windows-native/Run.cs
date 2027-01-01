@@ -18,9 +18,9 @@ using System.Speech.Synthesis;
 using System.Runtime.InteropServices;
 namespace Skyfall {
 partial class App {
-    bool guideVoice;
+    bool guideVoice,liveChat,resumeLive;
     bool ConversationReady{
-        get{return (mode=="Talk"&&continuous)||(mode=="Guide"&&guideVoice&&shot!=null&&!watchRequested);}
+        get{return (mode=="Talk"&&(continuous||liveChat))||(mode=="Guide"&&guideVoice&&shot!=null&&!watchRequested);}
     }
     bool windowsDictation;
     bool UseLocalSpeech{get{return LocalSpeech.Included&&!windowsDictation;}}
@@ -50,12 +50,53 @@ partial class App {
         B("Speak").Content=Icon(spoken?"\uE767":"\uE74F",spoken?"Read aloud":"Sound off");
         B("Speak").ToolTip="Toggle local Windows text to speech";
     }
+    SpeechFlow narration;
+    Prompt lastPrompt;
+    bool interruptForVoice;
+    bool CanInterrupt{get{return mode=="Talk"&&Busy&&!hearing&&pending!=null&&!pending.IsCancellationRequested;}}
+    bool StopButton{get{return Busy||(speaking&&string.IsNullOrWhiteSpace(Box("Prompt").Text));}}
+    // Push-to-interrupt is explicit. Never open the mic over our own output or
+    // start another request from an interrupted Computer or Code action.
+    void ToggleLiveChat(){
+        if(mode!="Talk"||closing)return;
+        if(liveChat){Stop();SetStatus("Voice conversation ended.");return;}
+        if(Busy||hearing)return;
+        if(!string.IsNullOrWhiteSpace(Box("Prompt").Text)||attachment!=null){
+            SetStatus("Send or clear the current draft and attachment before starting a voice conversation.");return;
+        }
+        if(!online){SetStatus("Reconnect to local Ollama before starting a voice conversation.");return;}
+        Quiet();liveChat=true;
+        Listen(true);
+    }
+    void TalkNow(){
+        if(CanInterrupt){
+            interruptForVoice=true;resumeLive=liveChat;
+            pending.Cancel();Quiet();
+            return;
+        }
+        if(speaking&&!Busy){bool again=liveChat;Quiet();liveChat=again;}
+        Listen();
+    }
+    void CancelPlayback(){
+        if(narration!=null)narration.Cancel();
+        narration=null;lastPrompt=null;
+        if(mouth!=null)mouth.SpeakAsyncCancelAll();
+        waitingSpeech=speaking=false;
+    }
     void Quiet(){
+        liveChat=false;
         voiceTurn=false;voiceOn=false;waitingSpeech=false;
         if(localTurn!=null){var previous=localTurn;localTurn=null;hearing=false;previous.Cancel.Cancel();}
         if(ear!=null){var old=ear;ear=null;hearing=false;try{old.RecognizeAsyncCancel();}catch{}old.Dispose();}
-        if(mouth!=null)mouth.SpeakAsyncCancelAll();
-        speaking=false;SetBusy(Busy);ResumeWake();
+        CancelPlayback();SetBusy(Busy);ResumeWake();
+    }
+    void FinishPlayback(){
+        if(!speaking||lastPrompt!=null||narration!=null||Busy||closing)return;
+        speaking=false;
+        bool next=waitingSpeech&&ConversationReady&&voiceOn&&win.IsActive&&Box("Prompt").Text.Length==0;
+        waitingSpeech=false;
+        if(next)Listen(true);
+        else{voiceOn=liveChat=false;SetBusy(false);ResumeWake();}
     }
     void Say(string s){
         if(!spoken||closing||string.IsNullOrWhiteSpace(s))return;
@@ -63,26 +104,28 @@ partial class App {
             if(mouth==null){
                 mouth=new SpeechSynthesizer();
 #if TEST
-                if(LiveChecks.VoiceLab)mouth.SetOutputToWaveStream(LiveChecks.Output);
+                if(LiveChecks.SimulateSpeech)mouth.SetOutputToWaveStream(LiveChecks.Output);
                 else
 #endif
                 mouth.SetOutputToDefaultAudioDevice();
                 if(voiceName!=""&&mouth.GetInstalledVoices().Any(v=>v.Enabled&&v.VoiceInfo.Name==voiceName))mouth.SelectVoice(voiceName);
                 mouth.Rate=rate;
                 mouth.SpeakCompleted+=(o,e)=>win.Dispatcher.BeginInvoke(new Action(()=>{
-                    if(o!=mouth||closing||mouth.State!=SynthesizerState.Ready)return;
-                    speaking=false;
+                    if(o!=mouth||closing||lastPrompt==null||lastPrompt!=e.Prompt)return;
+                    lastPrompt=null;
 #if TEST
                     if(LiveChecks.VoiceLab)LiveChecks.VoiceLog("Synthesized bytes so far "+LiveChecks.Output.Length);
+                    if(LiveChecks.SpokenLab)File.AppendAllText("auto-speech.txt","Spoken output bytes "+LiveChecks.Output.Length+"\n");
 #endif
-                    if(!e.Cancelled&&e.Error==null&&waitingSpeech&&ConversationReady&&voiceOn&&!closing&&!Busy&&win.IsActive&&Box("Prompt").Text.Length==0){
-                        waitingSpeech=false;Listen(true);
-                    }else{waitingSpeech=false;voiceOn=false;ResumeWake();RefreshBar();}
+                    if(e.Cancelled||e.Error!=null){Quiet();return;}
+                    FinishPlayback();
                 }));
             }
-            SuspendWake();speaking=true;
+            if(!speaking)SuspendWake();
+            speaking=true;
             waitingSpeech=voiceOn&&ConversationReady;
-            mouth.SpeakAsync(Regex.Replace(s,@"\x60{3}[\s\S]*?\x60{3}"," Code in the editor. "));
+            lastPrompt=mouth.SpeakAsync(Regex.Replace(s,@"\x60{3}[\s\S]*?\x60{3}"," Code in the editor. "));
+            if(!Busy)SetBusy(false);
         }catch(Exception){Quiet();SetStatus("Windows could not play the reply. Check the default voice and speakers.");}
     }
     internal static SpeechRecognitionEngine NewRecognizer(){
@@ -111,7 +154,7 @@ partial class App {
         if(SendSpeech(confidence)){
             voiceTurn=true;await Send();
         }else{
-            voiceOn=false;SetBusy(false);ResumeWake();
+            voiceOn=liveChat=false;SetBusy(false);ResumeWake();
             SetStatus(ClearSpeech(UseLocalSpeech,mode=="Screen",confidence)?"Review your words, then send.":"I’m unsure of the transcript. Check it before sending.");
         }
     }
@@ -127,6 +170,7 @@ partial class App {
             if(current!=localTurn||closing||ct.IsCancellationRequested)return;
             if(current.Finish){Quiet();SetStatus("Stopped before listening.");return;}
             SetStatus(ListeningText());
+            bool quickTurn=mode=="Talk"&&voiceOn;
             var result=await Task.Run(()=>{
                 IEnumerable<byte[]> input;
 #if TEST
@@ -140,7 +184,7 @@ partial class App {
                         if(barActive)MeterSample(level);
                         if(words.Length>0&&words!=lastState)SetStatus(words);
                     }));
-                },ct);
+                },ct,quickTurn);
             },ct);
             if(current!=localTurn||closing||ct.IsCancellationRequested)return;
             hearing=false;localTurn=null;
@@ -166,8 +210,7 @@ partial class App {
         }
         if(Busy||closing)return;
         try{
-            EndFollow();SuspendWake();speaking=false;
-            if(mouth!=null)mouth.SpeakAsyncCancelAll();
+            EndFollow();SuspendWake();CancelPlayback();
             if(ear!=null){ear.Dispose();ear=null;}
             voiceOn=ConversationReady&&string.IsNullOrWhiteSpace(Box("Prompt").Text);
             if(voiceOn){spoken=true;Speaker();}
@@ -201,6 +244,7 @@ partial class App {
         }catch(Exception e){Quiet();SetStatus("Microphone unavailable. "+e.Message);}
     }
     void Stop(){
+        interruptForVoice=resumeLive=false;
         StopWake();EndFollow();ClearInk();
         renderId++;if(pending!=null)pending.Cancel();
         if(control!=null)control.Dispose();
@@ -319,6 +363,9 @@ partial class App {
     }
     async Task<string> UseComputer(string goal,List<Turn> history,CancellationToken token){
         reviewCount=stepCount=0;reviewTime=0;
+#if TEST
+        var timing=Stopwatch.StartNew();
+#endif
         fast=Auto&&!detailed?new FastPlan():null;
         await Task.Run(()=>Engine.Check(Engine.Model,true),token);
         token.ThrowIfCancellationRequested();
@@ -335,7 +382,7 @@ partial class App {
 #endif
         var moves=new List<string>();Frame f=shot;
         var last="-";int repeats=0;string carried=null;bool transferred=false;
-        int maxSteps=stepLimit;
+        int maxSteps=stepLimit;string verifiedText=null;
         for(int i=0;i<maxSteps;i++){
             token.ThrowIfCancellationRequested();
             if(f!=null&&i==0){
@@ -357,11 +404,22 @@ partial class App {
             var foreground=Computer.GetForegroundWindow();
             if(foreground!=hwnd&&(f==null||foreground!=f.Window.Handle))return "You switched windows. Skyfall stopped.";
             Phase(foreground==hwnd?null:f.Window,state,true);
+            if(verifiedText!=null){
+                if(!await Planner.NeedsMoreAfterEntry(goal,verifiedText,token))
+                    return "I entered the text and verified it.";
+                verifiedText=null;
+            }
             var catalog=Computer.Catalog(f==null?null:f.Window);
             if(Auto&&(catalog.Any(x=>x.Launch==null&&ActionPolicy.Calculator(x))||(f!=null&&ActionPolicy.Calculator(f.Window))))
                 catalog.RemoveAll(x=>x.Launch!=null&&ActionPolicy.Calculator(x));
             var a=fast==null?await Planner.Next(f,WithNotes(goal),moves,catalog,history,token,carried):
                 await fast.Next(f,WithNotes(goal),moves,catalog,history,token,carried);
+#if TEST
+            if(LiveChecks.Restricted&&fast!=null&&f!=null&&(f.Window.IsCalculator||f.Window.Pid==LiveChecks.FixtureId))
+                File.AppendAllText("indicator-check.txt",timing.ElapsedMilliseconds+" ms · Step "+(i+1)+" "+a.Kind+" · "+fast.ModelMs+" ms cumulative · "+
+                    (f.Window.IsCalculator?"Calculator · recognized display "+(f.Readout!=null)+" · batches "+fast.Batches:
+                    "lab · simple "+ActionPolicy.HasLabels(f)+" · partial "+f.PartialTree+" · "+f.Captions.Count+" captions")+"\n");
+#endif
             token.ThrowIfCancellationRequested();
             control.Pointer.Check(token);
             if(Auto){
@@ -419,6 +477,9 @@ partial class App {
                     if(Auto)await Task.Run(()=>Computer.Focus(f.Window,token),token);
                     continue;
                 }
+#if TEST
+                if(LiveChecks.Restricted)File.AppendAllText("indicator-check.txt",timing.ElapsedMilliseconds+" ms · input checked and sent\n");
+#endif
                 await Task.Delay(InputDelay(automatic),token);
                 if(Computer.GetForegroundWindow()!=f.Window.Handle){
                     var front=Computer.GetForegroundWindow();
@@ -451,6 +512,8 @@ partial class App {
                     AddBubble("action",description);
                     return "I sent that input but couldn't verify a visible change. Please check the result.";
                 }
+                if((a.Kind=="type"||a.Kind=="replace")&&f.Focused!=null&&after.Focused==f.Focused&&after.Active&&
+                    after.EditableValue==a.Text&&(fast==null||!fast.VerifyingField))verifiedText=a.Text;
                 f=after;
                 if(a.Kind=="click"&&transferred){carried=null;transferred=false;}
                 if((a.Kind=="type"||a.Kind=="replace")&&!string.IsNullOrEmpty(carried))transferred=true;
@@ -495,11 +558,13 @@ partial class App {
         Box("Prompt").Clear();Render();
         AddBubble("user",prompt);
         TextBox answer=null;double first=0;string summary=null;
+        var stream=narration=mode=="Talk"&&spoken?new SpeechFlow(Say):null;
         Action<string> progress=s=>{
             win.Dispatcher.BeginInvoke(new Action(()=>{
                 if(run!=renderId||!Busy||token.IsCancellationRequested||closing||decision!=null||summary!=null)return;
                 if(answer==null){first=watch.Elapsed.TotalSeconds;answer=AddBubble("assistant","");}
-                answer.Text=s;Scroll();if(barActive)Reply(s);SetStatus("Writing…");
+                if(stream!=null)stream.Push(s);
+                answer.Text=s;Scroll();if(barActive)Reply(s);SetStatus(speaking?"Speaking…":"Writing…");
             }));
         };
         try {
@@ -536,6 +601,7 @@ partial class App {
             thread.turns.Add(new Turn("assistant",reply));
 #if TEST
             if(LiveChecks.VoiceLab)LiveChecks.VoiceLog("Reply "+reply);
+            if(LiveChecks.SpokenLab)File.AppendAllText("auto-speech.txt","Reply "+reply+"\n");
 #endif
             Reply(reply);Record("Skyfall",reply);
             string elapsed=watch.Elapsed.TotalSeconds.ToString("0.0")+" s total";
@@ -549,12 +615,16 @@ partial class App {
                 }
 #endif
             }else SetStatus((first>0?"First text "+first.ToString("0.0")+" s   ·   ":"")+elapsed);
-            Scroll();Say(reply);
+            Scroll();
+            if(stream!=null){stream.Push(reply,true);narration=null;}
+            else if(mode!="Talk")Say(summary??reply);
         }catch(Exception e){
             renderId++;Quiet();
             if(control!=null)control.Dispose();
             if(mode!="Screen"&&!token.IsCancellationRequested&&win.IsActive)Front();
-            var reason=control!=null&&control.Yielded?"You took over. Skyfall stopped. Check the last action before continuing.":
+            var reason=interruptForVoice?"Reply interrupted.":
+                control!=null&&control.Yielded?"You took over. Skyfall stopped. Check the last action before continuing.":
+                token.IsCancellationRequested&&mode=="Talk"?"Reply stopped.":
                 token.IsCancellationRequested?"Stopped or timed out. Check the last action.":e.Message;
             AddBubble("action",reason);Reply(reason);SetStatus("Ready to retry.");thread.turns.Add(new Turn("assistant","[Stopped without completing the request]"));
         }finally{
@@ -562,6 +632,14 @@ partial class App {
             Decide(false);pending=null;source.Dispose();watchRequested=false;Render();
             if(!closing&&fromBar&&!barActive&&mode!="Code"){rememberShape=false;SwitchView(true,true);}
             if(!closing&&win.IsActive)FocusComposer();
+            FinishPlayback();
+            if(interruptForVoice){
+                interruptForVoice=false;
+                if(!closing&&win.IsActive&&mode=="Talk"&&Box("Prompt").Text.Length==0){
+                    liveChat=resumeLive;Listen(true);
+                }
+                resumeLive=false;
+            }
             if(!closing)ResumeWake();
 #if TEST
             if(LiveChecks.Interrupt&&!closing)Box("Prompt").Text="Test interruption without sending input to another app.";

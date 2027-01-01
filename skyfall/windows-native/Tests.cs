@@ -22,6 +22,7 @@ static class Tests {
         var btn=new Drawing.Rectangle(190,184,300,70);
         var edit=new Drawing.Rectangle(140,332,400,44);
         var label=new[]{"Next","Finish","Done"}[i];
+        f.Captions.Add(new[]{"LAKE 74","OCEAN 26","COMPLETE 58"}[i]);
         f.FocusLabel=i<2?"1 Button "+label:null;
         if(i!=2)f.Controls.Add(new ControlInfo{Id=1,Name=label,Box=btn,Role="Button"});
         else f.Disabled.Add("Button "+label);

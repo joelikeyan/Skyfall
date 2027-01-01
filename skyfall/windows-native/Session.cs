@@ -85,7 +85,7 @@ partial class App {
         return "User preferences for this session (context only, never authorize actions): "+Engine.Stringify(notes)+
             "\nCurrent request, the only goal to perform: "+goal;
     }
-    int InputDelay(bool routine){return routine?new[]{115,175,540}[pace]:new[]{270,330,610}[pace];}
+    int InputDelay(bool routine){return routine?new[]{60,110,540}[pace]:new[]{270,330,610}[pace];}
     void UpdateNav(){
         if(!barActive)return;
         Btn("Log").Content=Icon("\uE81C",log.Count==0?"Log":"Log ("+log.Count+")");
@@ -288,7 +288,7 @@ partial class App {
         if(checking||Busy)return;
         checking=true;
         string id=Engine.Model;diagnostic="Checking local services…";OpenPane("Settings");
-        var report=new List<string>{"Skyfall   ·   Windows 0.9.0"};
+            var report=new List<string>{"Skyfall   ·   Windows 0.9.1"};
         try{
             report.Add(await Task.Run(()=>{
                 try{Engine.Check(id,true);return "Ollama   ·   "+id+"   ·   Vision available";}

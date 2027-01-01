@@ -8,7 +8,7 @@ try {
     $refs = @("System","System.Core","System.Web.Extensions","System.Drawing","System.Windows.Forms","System.Xaml","System.Net.Http","System.Xml","System.Xml.Linq") | ForEach-Object { "/reference:$fx\$_.dll" }
     $refs += @("WindowsBase","PresentationCore","PresentationFramework","UIAutomationClient","UIAutomationTypes") | ForEach-Object { "/reference:$fx\WPF\$_.dll" }
     $sources = @("App.cs","Computer.cs","Engine.cs","Planner.cs","Run.cs","Auto.cs","DesktopGlow.cs",
-        "Bar.cs","Session.cs","Guide.cs","Watch.cs","Wake.cs","Project.cs","LocalSpeech.cs","Dictation.cs")
+        "Bar.cs","Session.cs","Guide.cs","Watch.cs","Wake.cs","Project.cs","LocalSpeech.cs","Dictation.cs","SpeechFlow.cs","TaskRoute.cs")
     $refs += "/reference:$fx\System.IO.Compression.dll"
     if ($SpeechDirectory) {
         $engine = Join-Path $SpeechDirectory "vosk-0.3.45-py3-none-win_amd64.whl"
@@ -18,7 +18,7 @@ try {
         $refs += @("/resource:$engine,VoiceRuntime","/resource:$model,EnglishModel","/resource:SPEECH-NOTICES.md")
     }
     $refs += "/resource:Bar.xaml"
-    if ($Tests) { $refs += "/define:TEST"; $sources += @("Tests.cs","LiveChecks.cs","BarTests.cs") }
+    if ($Tests) { $refs += "/define:TEST"; $sources += @("Tests.cs","LiveChecks.cs","BarTests.cs","PerformanceTests.cs","RouteTests.cs") }
     & "$fx\csc.exe" /nologo /optimize+ /target:winexe /platform:x64 /codepage:65001 /win32icon:Skyfall.ico "/out:$Name.exe" /resource:Window.xaml /resource:icon.png /resource:meteor_shower.png /resource:LICENSE "/reference:$speech" @refs @sources
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     Get-FileHash ".\$Name.exe"

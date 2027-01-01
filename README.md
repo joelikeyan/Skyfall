@@ -4,14 +4,16 @@
 
 Skyfall is a local assistant for Windows and Android. The two apps build independently and can use the same Ollama model. They exchange plain text drafts when you choose to share them. Screens, chat histories and approvals stay with each app.
 
-## [Windows 0.9.0](skyfall/windows-native/README.md)
+## [Windows 0.9.1](skyfall/windows-native/README.md)
 
 ![Skyfall floating bar](skyfall/windows-native/docs/Bar.png)
 
 Speak or type a task in **Computer**. Skyfall can open a supported app, operate the mouse and keyboard, and check the result as it goes. **Ctrl + Alt + Space** previews the active window. The blue and violet border shows active control. Amber pauses for review. Move the pointer during active control or press the displayed stop shortcut to take over.
 
 - **Guide** answers questions about a selected window and can point to a visible control. **Watch** waits for a specific visible change without sending input.
-- **Chat** supports follow-up conversation, still images and optional offline voice. **Code** proposes edits to one file using up to five related files, with direct Ollama or local OpenCode.
+- **Chat → Talk live** starts a local conversation. Replies can start playing while Qwen is writing. Tap the mic to interrupt with a follow-up. **End talk** or Esc ends the session.
+- **Fast** can reuse a single model plan for short page moves, named blank fields and simple Calculator tasks. Each input still depends on fresh Windows evidence. Switching to another app to enter a value requires review.
+- **Code** proposes edits to one file using up to five related files, with direct Ollama or local OpenCode.
 - Expand **Workspace** for the editor and conversation list. Return with **Floating bar**. The compact bar, context, settings, planner and log share one session.
 
 From `skyfall/windows-native`, build with `.\Build.ps1` and start `.\Skyfall.exe`. The [setup guide](skyfall/windows-native/README.md) covers local Qwen, the optional English voice pack and stop controls. See [verification](skyfall/windows-native/TESTING.md) for measured behavior and limits.

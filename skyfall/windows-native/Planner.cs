@@ -28,6 +28,36 @@ For switch, id MUST be the number in the app list. Pick a running app before ope
             x=axis,y=axis,toX=axis,toY=axis,text=new {type="string",maxLength=1800},reason=new{type="string",maxLength=500}},
             required=new[]{"action","id","x","y","toX","toY","text","reason"}};
     }
+    // Once Windows confirms a complete entry, a visible Finish or Send button
+    // is not a reason to go on. Require a separate task in the user's own words.
+    internal static bool HasFurtherRequest(string goal,string value,string quote){
+        if(string.IsNullOrWhiteSpace(quote)||quote.Trim().Length<2)return false;
+        quote=quote.Trim();
+        int at=goal.IndexOf(quote,StringComparison.OrdinalIgnoreCase);
+        if(at<0||value.IndexOf(quote,StringComparison.OrdinalIgnoreCase)>=0||
+            quote.IndexOf(value,StringComparison.OrdinalIgnoreCase)>=0)return false;
+        // A quoted fragment cannot strip a preceding negation from its clause.
+        int clause=at==0?0:goal.LastIndexOfAny(new[]{'.',';',',','\n'},at-1)+1;
+        return !System.Text.RegularExpressions.Regex.IsMatch(goal.Substring(clause,at+quote.Length-clause),
+            @"\b(no|not|never|without|avoid|don['’]t|leave|unchanged|alone|stop|nothing|only)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+    internal static async Task<bool> NeedsMoreAfterEntry(string goal,string value,CancellationToken token){
+        var schema=new{type="object",additionalProperties=false,properties=new{
+            next=new{type="string",maxLength=180}},required=new[]{"next"}};
+        var reply=await Engine.Ask("The requested text has already been entered successfully. In next, extract only a further action the user explicitly asked to perform AFTER the entry. Copy its verb and object exactly from the request. Otherwise return an empty string. Leaving things alone, reporting success and doing nothing else require no additional action. Never infer a click or submission.",
+            new List<Turn>(),goal,null,schema,s=>{},token);
+        string quote=Engine.Get(Engine.Parse(reply),"next").Trim();
+        if(!HasFurtherRequest(goal,value,quote))return false;
+        // Only classify a grounded remainder. A confirmation such as "let me
+        // know when it's there" can be answered from the field readback.
+        var remaining=new{type="object",additionalProperties=false,properties=new{
+            task=new{type="string",@enum=new[]{"confirmation","operate","inspect","uncertain"}}},required=new[]{"task"}};
+        var kind=await Engine.Ask("Classify this short request by itself. confirmation asks for a status or acknowledgement that the text is there. operate means a new computer action such as a click, a key press or opening a window. inspect means reading new information from a window. Use uncertain otherwise.",
+            new List<Turn>(),quote,null,remaining,s=>{},token);
+        string intent=Engine.Get(Engine.Parse(kind),"task");
+        return intent=="operate"||intent=="inspect";
+    }
     internal static bool CheckTransition(Frame f,string last){
         if(f==null||f.Window.IsCalculator||!last.StartsWith("Click “"))return false;
         return !f.Controls.Any(c=>last=="Click “"+c.Name+"”")||

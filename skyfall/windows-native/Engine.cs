@@ -101,7 +101,7 @@ static class Engine {
                 try{
                     Body(r,data);
                     using(var resp=r.GetResponse())using(var reader=new StreamReader(resp.GetResponseStream(),Encoding.UTF8)){
-                        var result=new StringBuilder();string line;bool done=false;var timer=Stopwatch.StartNew();
+                        var result=new StringBuilder();string line;bool done=false;var timer=new Stopwatch();
                         while((line=reader.ReadLine())!=null){
                             ct.ThrowIfCancellationRequested();if(line.Length==0)continue;
                             var packet=Parse(line);
