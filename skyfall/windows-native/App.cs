@@ -22,7 +22,7 @@ using System.Speech.Synthesis;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string, object>;
 [assembly:AssemblyTitle("Skyfall for Windows")]
-[assembly:AssemblyVersion("0.9.2.0")]
+[assembly:AssemblyVersion("0.9.3.0")]
 namespace Skyfall {
 partial class App {
     internal Window win;
@@ -356,7 +356,7 @@ partial class App {
             }
         });
         Item(m,"About & privacy",()=>MessageBox.Show(win,
-            "Skyfall   ·   Windows 0.9.2\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
+            "Skyfall   ·   Windows 0.9.3\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
             "\n\nConversations and the session log stay in memory. Saved preferences, prompts and optional request history are plain text in SkyfallWindows. OpenCode can store requests, editor text and related files separately. Its external tools are disabled by configuration.\n\nComputer sends app names and the chosen window’s visible contents to your local model. Guide and Watch use the selected window. Close sensitive content first. Esc stops work in Skyfall. Previous actions remain in effect.","Skyfall"));
         m.IsOpen=true;
     }

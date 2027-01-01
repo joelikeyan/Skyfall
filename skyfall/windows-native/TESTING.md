@@ -1,6 +1,18 @@
-# Windows 0.9.2 verification
+# Windows 0.9.3 verification
 
-These are supervised observations on one unlocked x64 Windows desktop with local Ollama and `skyfall-qwen3vl-iq4:latest` (Qwen3 VL 8B). The input tests used the production control loop in a test build with a restricted window list. The release excludes the harness. The images in [docs](docs/) show generated examples.
+These are supervised observations on one unlocked x64 Windows desktop with local Ollama and `skyfall-qwen3vl-iq4:latest` (Qwen3 VL 8B). Test builds can restrict the production control loop to selected windows. The release excludes the harness. The images in [docs](docs/) show generated examples.
+
+## Xbox game lookup in 0.9.3
+
+| Check | Observed result |
+| --- | --- |
+| Launch and field discovery | The prior build launched the registered Xbox app but rejected its embedded search renderer. The updated code verifies the foreground app and the native child under the labelled games field. It checks focus and reads back the entire title before submitting. |
+| Lookup in an open window | A direct request and a paraphrase both reached the matching game page in four stages with zero reviews. Two supervised test runs took 7.1 and 6.6 seconds. The first exact title match was a paid bundle. Skyfall read the labels on both cards with Windows OCR and selected the base game. |
+| Final action | The live page offered **Play**. Skyfall identified it twice without pressing it. **Install** and **Install on this PC** were tested with synthetic controls. No game was installed, purchased or launched. A fresh launch and navigation in one run on the updated build remains unverified. |
+| Interruption | An incomplete query, a missing menu or a foreground change stopped earlier test runs. The search now writes directly to the verified control, waits for the menu and checks the exact text again. Switching windows or moving the pointer during input still stops control. |
+| Offline tests | 153 input and routing checks cover friends search, game bundles, unrelated windows, incomplete titles, changed search menus, look-alike links, ambiguous actions and off-target Play buttons. The interface suite passed 70 checks and the local model suite passed 34 scenarios. The generated speech test reproduced the earlier 14 of 15 exact transcriptions. The single low-confidence mismatch stayed in review. |
+
+To repeat the navigation check, use **Computer → Auto** with a visible English Xbox game listing. Ask Skyfall to open Xbox and find a free or owned game by its full title. Verify the game heading and the primary button in Xbox against Skyfall’s reply and review count. Stop at the button. The test requires no game download. A missing or ambiguous result should end the task without selecting another listing.
 
 ## Approval and control checks in 0.9.2
 
@@ -11,7 +23,7 @@ These are supervised observations on one unlocked x64 Windows desktop with local
 | Hover change and keyboard | An earlier test with Ctrl + Enter exposed an extra recheck when the button lost its highlight. Cancel sent no Finish click. The corrected build accepts a uniform hover tint clearing on a verified native button. Geometry, caption, focus or surrounding changes still invalidate that exception. |
 | Calculate and enter a number | Skyfall opened Calculator, multiplied 6 by 7, switched to the named local form and entered 42 in the empty Notes field. The display and field both showed 42. Eight steps, zero reviews, one model plan per run. The two runs took 10.3 s and 14.8 s. |
 | Follow-up on the same card | Next ran automatically. Only Finish needed approval and movement during review did not interrupt it. The card reached COMPLETE 58. Qwen initially mixed the Notes value 42 into its final answer. The repeat after the fix used Ctrl + Enter after another pointer movement. It reported COMPLETE 58 and left Notes at 42. The handoff took 351 ms. |
-| App selection | “Please open Paint” used the registered Windows packaged app and verified the foreground process in 3.7 s with zero reviews. The local catalog recognized Xbox. Synthetic tests covered an old Explorer preview, a browser titled Xbox, absent and ambiguous Xbox matches, and install or purchase controls. Xbox itself was never opened and no game was installed. |
+| App selection | “Please open Paint” used the registered Windows packaged app and verified the foreground process in 3.7 s with zero reviews. The original 0.9.2 checks covered only Xbox registration and synthetic cases for an old Explorer preview, a browser titled Xbox, absent and ambiguous Xbox matches, and install or purchase controls. |
 | Stop | On separate input-free runs, active pointer takeover and the registered backup stop chord each removed all four edges. The existing copy held the primary shortcut during these tests. |
 | Regressions | 124 input and routing checks, 70 interface and speech checks and 34 local model route checks passed. Both Fast and Detailed planners were exercised against generated screens. These counts exclude live supervision. |
 
@@ -64,7 +76,7 @@ From the Windows source folder, use `.\Build.ps1 -Tests -Name SkyfallQA`. Add `-
 
 | Flag | Purpose |
 | --- | --- |
-| `--bar-tests`, `--policy` | Synthetic state, review, handoff, stale target, permission and app selection checks. |
+| `--bar-tests`, `--policy` | Synthetic state, review, handoff, stale target, app selection, game title matching and final button checks. |
 | `--catalog` | Check which supported launchers are present without opening them. |
 | `--routes`, `--performance` | Fast-route tests and timing harness. Performance reports individual samples for this build in a text file beside the other test logs. Use the bundled speech build to include recognition samples. |
 | `--check`, `--layout` | Load the UI, check local model availability and optionally render the fixtures. Only `--check` is also in the ordinary build. |

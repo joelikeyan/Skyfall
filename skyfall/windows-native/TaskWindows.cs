@@ -20,7 +20,7 @@ sealed class TaskWindows {
     internal void Forget(){allowed.Clear();}
     readonly HashSet<IntPtr> visited=new HashSet<IntPtr>();
     readonly HashSet<string> launched=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    internal readonly string Product;
+    internal readonly string Product,Tail;
     internal readonly bool JustOpen,SingleApp,CanTransfer;
     static string Canonical(string text){
         string s=text.ToLowerInvariant();
@@ -31,6 +31,9 @@ sealed class TaskWindows {
         string prompt=goal.Trim();
         CanTransfer=Transfer.IsMatch(prompt);
         if(prompt.Length>1200||prompt.Contains("\n"))return;
+        string lookup=XboxRequest.Lookup(prompt);
+        if(lookup!=null){Product="Xbox";Tail=lookup;SingleApp=true;return;}
+        prompt=Regex.Replace(prompt,@"^(?:go ahead and (?:have skyfall )?|have skyfall )(?=(?:open|launch|use|go to|switch to) (?:the |my )?xbox\b)","",Ignore);
         var match=First.Match(prompt);
         if(!match.Success)return;
         string tail=match.Groups["tail"].Value.Trim();
@@ -40,6 +43,7 @@ sealed class TaskWindows {
         if(!JustOpen&&!Regex.IsMatch(prompt.Substring(0,match.Groups["name"].Index),@"\b(?:open|launch|start|bring|go|switch|use|show|pull|head|navigate)\b",Ignore))return;
         if(Regex.IsMatch(tail,@"\b(?:instead of|without opening|do not open|don't open|not the app)\b",Ignore))return;
         Product=Canonical(match.Groups["name"].Value);
+        Tail=tail;
         SingleApp=JustOpen||(!Transfer.IsMatch(tail)&&!Another.Matches(tail).Cast<Match>().Any(m=>Canonical(m.Value)!=Product)&&
             !Regex.IsMatch(tail,@"\b(?:another (app|window)|switch to|open (?:up )?(?:the |my )?[\w-]+ app)\b",Ignore));
     }

@@ -158,7 +158,7 @@ sealed class Step {
         return ActionPolicy.Routine(this,f);
     }
 }
-static class Computer {
+static partial class Computer {
     [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left,Top,Right,Bottom; }
     [StructLayout(LayoutKind.Explicit,Size=40)] struct KeyInput {
         [FieldOffset(0)] public int type;
@@ -320,19 +320,27 @@ static class Computer {
         throw new InvalidOperationException("I couldn’t verify "+target.App+" in front. Select its window to continue.");
     }
     public static void Focus(Target w,CancellationToken ct,Target source=null){
+        BringForward(w,ct,source);
+        FocusGuard(w);
+    }
+    // Foreground ownership alone is enough to inspect the selected window.
+    // It never grants permission to type into its currently focused control.
+    static void BringForward(Target w,CancellationToken ct,Target source=null){
         ct.ThrowIfCancellationRequested();
         var foreground=GetForegroundWindow();
         if(foreground!=w.Handle)CheckSource(foreground,source);
         if(IsIconic(w.Handle)){ShowWindowAsync(w.Handle,9);Thread.Sleep(350);}
         Check(w);
-        if(GetForegroundWindow()==w.Handle){FocusGuard(w);return;}
+        if(GetForegroundWindow()==w.Handle)return;
         ct.ThrowIfCancellationRequested();
         if(GetForegroundWindow()!=w.Handle){
             if(GetForegroundWindow()!=foreground)throw new InvalidOperationException("The active window changed. Skyfall stopped.");
             SetForegroundWindow(w.Handle);
         }
         for(int i=0;i<10&&GetForegroundWindow()!=w.Handle;i++){ct.ThrowIfCancellationRequested();Thread.Sleep(75);}
-        Thread.Sleep(120);ct.ThrowIfCancellationRequested();FocusGuard(w);
+        Thread.Sleep(120);ct.ThrowIfCancellationRequested();
+        Check(w);
+        if(GetForegroundWindow()!=w.Handle)throw new InvalidOperationException("Windows kept another app in front. No input sent.");
     }
     public static byte[] Picture(Image src){
         double scale=Math.Min(1,1344.0/Math.Max(src.Width,src.Height));

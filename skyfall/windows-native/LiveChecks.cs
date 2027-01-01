@@ -182,7 +182,52 @@ static partial class LiveChecks {
         File.WriteAllLines("launcher-check.txt",items.Select(t=>t.Product+"   ·   verified local launcher "+WindowsApps.ValidLauncher(t)));
         return items.All(WindowsApps.ValidLauncher)?0:1;
     }
+    static void XboxChecks(Action<bool,string> test){
+        Func<string,string> query=goal=>XboxRequest.Literal(new TaskWindows(goal));
+        test(query("Open the Xbox app and find Halo Infinite. Show me its game page and stop when you see the Install button. Do not click Install, buy or download anything.")=="Halo Infinite","Extract a literal game without including any follow-up instructions");
+        test(query("Go ahead and have Skyfall open the Xbox app and find Halo Infinite.")=="Halo Infinite","Understand a request addressed to Skyfall");
+        test(query("Look up Forza Horizon 5 in the Xbox app and stop there.")=="Forza Horizon 5","Title before explicit app");
+        test(query("Search Xbox for Sea of Thieves")=="Sea of Thieves"&&query("In the Xbox app, look for Minecraft.")=="Minecraft","Alternate phrasing for the same catalog lookup");
+        test(query("Search Xbox.com for Sea of Thieves")==null&&query("Search Xbox Game Bar for Sea of Thieves")==null,"Exclude websites and Game Bar");
+        test(query("Please go to Xbox and search for Sea of Thieves and stop at Install")=="Sea of Thieves","Stop clause isn't game text");
+        test(query("Open Xbox and install Minecraft")=="Minecraft","Install language permits navigation only");
+        test(query("Open Xbox and find a game")==null&&query("Do not open Xbox and find Halo")==null&&query("Find Halo Infinite in Xbox Game Bar")==null,"No implicit app, negated launch or different product");
+        test(query("Find my friends in Xbox")==null&&query("Open Edge and look for Halo")==null&&query("Open Xbox and search for https://example.com")==null,"No social, web or unrelated target");
+        var phrase=new TaskWindows("Bring up Xbox and take me to the game listing for Sea of Thieves");
+        test(XboxRequest.Proposed(phrase,"sea of thieves")=="Sea of Thieves"&&XboxRequest.Proposed(phrase,"Halo")==null&&XboxRequest.Proposed(phrase,"Thi")==null,"Only literal whole words from this request can be proposed");
+        test(!XboxRequest.Valid("A\nB")&&!XboxRequest.Valid("Hello\tthere")&&!XboxRequest.Valid("Hello\n")&&!XboxRequest.Valid("www.example.com"),"No keystrokes or URLs in a query");
+        test(XboxCatalog.SearchField("Edit","Search for games, people, and more",true,false),"Accept the labelled game search");
+        test(XboxCatalog.Submit(0,true,true,"Example","Example")&&XboxCatalog.Submit(1,true,true,"Example","Example"),"A single retry requires the same focused search and title");
+        test(!XboxCatalog.Submit(1,false,true,"Example","Example")&&!XboxCatalog.Submit(1,true,false,"Example","Example"),"No retry on a closed menu or different field");
+        test(!XboxCatalog.Submit(1,true,true,"Example","Exmple")&&!XboxCatalog.Submit(2,true,true,"Example","Example"),"No partial query or third Enter");
+        test(!XboxCatalog.SearchField("Edit","Search or add friends",true,false)&&!XboxCatalog.SearchField("Edit",XboxCatalog.Search,true,true)&&!XboxCatalog.SearchField("Button",XboxCatalog.Search,true,false)&&!XboxCatalog.SearchField("Edit",XboxCatalog.Search,false,false),"No guessing a field from the position or name alone");
+        string root="https://app.xbox.com/products/123456789ABC/example";
+        test(XboxCatalog.ProductId(root)=="123456789ABC"&&XboxCatalog.ProductId(root.Replace("/products/","/install/"))==null,"Read an Xbox product id, reject action links");
+        test(XboxCatalog.ProductId(root.Replace("app.xbox.com","app.xbox.com.example.org"))==null&&XboxCatalog.ProductId(root.Replace("https:","http:"))==null&&XboxCatalog.ProductId(root.Replace("app.","test@app."))==null,"No lookalikes or alternate origin");
+        test(XboxCatalog.Labels("Owned Halo Infinite Shooter","Halo Infinite")&&XboxCatalog.Labels("Free+\nExample 2\nPuzzle","example 2"),"An owned or free card checks against visible text");
+        test(!XboxCatalog.Labels("$19.79 Halo Infinite Bundle","Halo Infinite")&&!XboxCatalog.Labels("Owned Halo Infinite Bundle","Halo Infinite")&&!XboxCatalog.Labels("Owned Halo Infinite (Campaign)","Halo Infinite")&&!XboxCatalog.Labels("Owned Different Title","Halo Infinite"),"Reject paid, bundle, campaign and unrelated cards");
+        test(!XboxCatalog.Labels("Free Weekend Shooter","Free Weekend")&&!XboxCatalog.Labels("Owned Example Add-on","Example"),"A title containing Free cannot be its own price label");
+        const string title="Example 2";
+        var heading=new ControlInfo{Name=title,Role="Text",Box=new System.Drawing.Rectangle(150,115,300,50)};
+        var primary=new ControlInfo{Name="Install",Role="Button",Box=new System.Drawing.Rectangle(150,255,105,36)};
+        var list=new List<ControlInfo>{heading,primary};
+        var install=XboxCatalog.Describe(title,list);
+        test(install.Message.Contains("stopped at “Install”")&&install.Header.Contains(primary.Box)&&install.Header.Contains(heading.Box),"Report Install and keep the heading and button clear");
+        primary.Name="Install on this PC";
+        test(XboxCatalog.Describe(title,list).Message.Contains("stopped at “Install on this PC”"),"A PC-specific Install button is still a stopping point");
+        primary.Name="Installing";
+        test(!XboxCatalog.Describe(title,list).Message.Contains("stopped at"),"An in-progress status isn't an Install button");
+        primary.Name="Play";list.Add(new ControlInfo{Name="You own this",Role="ListItem",Box=new System.Drawing.Rectangle(150,190,130,20)});
+        test(XboxCatalog.Describe(title,list).Message.Contains("“You own this” and shows “Play”"),"Report the owned game’s actual Play action");
+        test(XboxCatalog.Describe("Example",list)==null,"Another edition or a prefix isn't an exact name");
+        primary.Name="Remove from Play Later";test(XboxCatalog.Describe(title,list)==null,"Ignore Play Later and other nearby actions");
+        primary.Name="Play";primary.Box=new System.Drawing.Rectangle(650,275,105,36);
+        test(XboxCatalog.Describe(title,list)==null,"Ignore unrelated Play buttons outside the header");
+        primary.Box=new System.Drawing.Rectangle(150,255,105,36);list.Add(primary);
+        test(XboxCatalog.Describe(title,list)==null,"Never guess between two possible primary actions");
+    }
     static void WindowChecks(Action<bool,string> test){
+        XboxChecks(test);
         var launch=new Target{App="Xbox",Product="Xbox",Title="Xbox",Launch=WindowsApps.XboxId};
         var xbox=new Target{App="Xbox",Product="Xbox",Title="Xbox",Handle=(IntPtr)11,Pid=90};
         var wrong=new Target{App="msedge",Product="Microsoft Edge",Handle=(IntPtr)12,Pid=70,Title="Xbox"};

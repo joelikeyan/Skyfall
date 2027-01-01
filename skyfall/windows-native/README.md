@@ -1,4 +1,4 @@
-# Skyfall for Windows 0.9.2
+# Skyfall for Windows 0.9.3
 
 ![The floating Skyfall bar in Computer mode](docs/Bar.png)
 
@@ -11,9 +11,17 @@ Start with a goal in your own words. Skyfall uses a local Ollama model and Windo
 3. **Amber means the mouse is yours.** Move to the button, review the proposed action and click to approve, or press **Ctrl + Enter** in Skyfall. Release the button and let the pointer rest briefly. **Ctrl + Alt + S** stops work even while Skyfall waits. Check the displayed shortcut if another app already uses it.
 4. For a voice conversation, choose **Chat → Talk live** and wait for Listening. Speak a question and pause. Use **End talk** or Esc when finished. Use **Settings → Diagnostics → Run check** to verify model, speech and shortcut availability. This check uses no microphone or screen capture.
 
-## What changed in 0.9.2
+## Xbox game searches
 
-Auto can open a supported app you name without asking again to use the same preview. For example, “Open Paint” uses the registered launcher and confirms the foreground app without sending a screenshot to a model. “Go to the Xbox app and find a game” directs Skyfall to Xbox even when an old File Explorer preview is selected. Skyfall asks you to choose a window when several match, and stops if the named app is unavailable. Windows still controls app access and system dialogs.
+In **Computer → Auto**, try “Open the Xbox app and find Halo Infinite. Stop at the Install button.” Skyfall opens the registered Windows Xbox app or reuses its window. It searches the games catalog, opens one verified free or owned title and reads the main button. It leaves **Install**, **Play**, purchases and other product actions to you. In **Review** you can check each navigation stage.
+
+The game search replaces any previous Xbox search text. Skyfall verifies the Xbox window, the embedded search field and its contents before submitting. It checks the **Games** tab and exact title, then reads the labels below the matching cover images with Windows text recognition. The temporary images stay in memory on this PC. The local Ollama model can extract a title from a paraphrase. It receives no Xbox screen images for this task. The Xbox app itself sends your search to its catalog.
+
+Use the English Xbox interface and a large enough window to show the entire game card. Skyfall stops if the title, edition, window or control is unclear. A game that is offscreen, paid only, bundled, listed under a different spelling or missing readable labels may require manual selection. For the main button, it checks the game heading and the visible action twice. When space permits, the floating bar moves clear of both. The bar’s **Log** records the steps and the review count appears below the reply.
+
+## App selection and approvals
+
+Auto can open a supported app you name without asking again to use the same preview. For example, “Open Paint” uses the registered launcher and confirms the foreground app without sending a screenshot to a model. An explicit Xbox request supersedes an old File Explorer preview. Skyfall asks you to choose a window when several match, and stops if the named app is unavailable. Windows still controls app access and system dialogs.
 
 Movement toward an approval stays separate from taking over during an action. An early reach during planning holds the next action for review. After approval, Skyfall waits for the buttons and shortcut keys to be released and for the cursor to rest for at least 320 ms. It sets the starting position there. If focus leaves Skyfall during that handoff or input continues for ten seconds, it stops before issuing the next action.
 
@@ -90,7 +98,7 @@ Use **Context → Save draft as…** or **Copy draft**. On Android use **Local c
 
 ## Build on x64 Windows
 
-Use .NET Framework 4.8, WPF, System.Speech and PowerShell in this directory. Keep [LICENSE](LICENSE) with the package. The Windows build is independent of Gradle and Android.
+Use 64-bit PowerShell on Windows with .NET Framework 4.8, WPF and System.Speech. The build references the Windows Runtime metadata under `%WINDIR%\System32\WinMetadata` for local text recognition. Keep [LICENSE](LICENSE) with the package. The Windows build is independent of Gradle and Android.
 
 ```powershell
 .\Build.ps1

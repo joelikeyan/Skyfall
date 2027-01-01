@@ -224,6 +224,13 @@ sealed class DesktopGlow : IDisposable {
         if(LiveChecks.Restricted)System.IO.File.AppendAllText("indicator-check.txt","Started: "+Passive()+" (all four edges click-through, nonactivating, layered); foreground intact: "+(Computer.GetForegroundWindow()==owner)+"\n");
 #endif
     }
+    internal void ClearHeader(){
+        // Some apps put their search box in the centre of the title bar.
+        var grid=(Grid)strips[0].Content;
+        var badge=(Border)grid.Children[grid.Children.Count-1];
+        badge.HorizontalAlignment=HorizontalAlignment.Left;
+        badge.Margin=new Thickness(14,6,0,0);
+    }
     internal void Phase(IntPtr window,string text,bool watchFocus,bool planning=false){
         if(ended)return;
         if(planning)Pointer.Think();else Pointer.Act();

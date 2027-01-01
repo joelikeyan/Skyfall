@@ -404,6 +404,12 @@ partial class App {
         }
 #endif
         var access=new TaskWindows(goal);
+        if(access.Product=="Xbox"){
+            var game=await XboxRequest.Resolve(access,token);
+            token.ThrowIfCancellationRequested();
+            if(game!=null||access.JustOpen)return await XboxTask(access,game,token);
+            if(XboxRequest.CanExtract(access))return "Which game should I find? Include its exact title and the Xbox app in your request.";
+        }
         var moves=new List<string>();Frame f=shot;
         // An explicit new destination supersedes an old preview. Do not focus,
         // capture or send a stale Explorer/browser window to decide how to open Xbox.
