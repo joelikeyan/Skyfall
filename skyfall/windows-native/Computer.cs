@@ -23,7 +23,7 @@ sealed class Target {
     public uint ContentPid;
     public bool IsCalculator;
     public bool Owns(int pid){return pid>0&&(pid==Pid||(ContentHandle!=IntPtr.Zero&&pid==ContentPid));}
-    public string App, Title, Launch;
+    public string App, Title, Launch, Product;
     public override string ToString(){return Launch!=null?"Open "+App:App==Title?App:App+"   ·   "+Title;}
 }
 sealed class ControlInfo {
@@ -48,6 +48,7 @@ sealed class Frame {
     public string Readout;
     // Local action precondition only. Never serialized to the model or chat.
     internal string EditableValue;
+    internal int HotButton;
     public string FocusLabel;
     public bool ChangedAfter(Frame next){
         if(!Same(next)||Labels()!=next.Labels()||Focused!=next.Focused)return true;
@@ -55,17 +56,44 @@ sealed class Frame {
         for(int i=0;i<Sample.Length;i++)if(Sample[i]!=next.Sample[i]&&++different>3)return true;
         return false;
     }
+    bool SameLayout(Frame next){
+        return next!=null&&Window.Handle==next.Window.Handle&&Window.Pid==next.Window.Pid&&
+            Window.ContentHandle==next.Window.ContentHandle&&Window.ContentPid==next.Window.ContentPid&&
+            Window.App==next.Window.App&&Bounds==next.Bounds&&Title==next.Title&&
+            Sample!=null&&next.Sample!=null&&Sample.Length==next.Sample.Length&&
+            Labels()==next.Labels()&&Controls.Select(c=>c.Box).SequenceEqual(next.Controls.Select(c=>c.Box))&&
+            Disabled.SequenceEqual(next.Disabled)&&Readout==next.Readout&&PartialTree==next.PartialTree&&Captions.SequenceEqual(next.Captions);
+    }
+    static bool Different(int a,int b){
+        return Math.Abs((a&255)-(b&255))>19||Math.Abs(((a>>8)&255)-((b>>8)&255))>19||Math.Abs(((a>>16)&255)-((b>>16)&255))>19;
+    }
     public bool Same(Frame next){
-        if(next==null||Window.Handle!=next.Window.Handle||Window.Pid!=next.Window.Pid||Bounds!=next.Bounds||Title!=next.Title)return false;
-        if(Labels()!=next.Labels()||!Disabled.SequenceEqual(next.Disabled))return false;
-        if(Readout!=next.Readout||PartialTree!=next.PartialTree||!Captions.SequenceEqual(next.Captions))return false;
+        if(!SameLayout(next))return false;
         int changed=0;
+        for(int i=0;i<Sample.Length;i++)if(Different(Sample[i],next.Sample[i])&&++changed>Sample.Length/90)return false;
+        return true;
+    }
+    // A previous click can leave a small native button highlighted. Going to
+    // Skyfall to approve removes that tint. Don't ask to approve the same card
+    // again for that paint change. This exception never authorizes a raw point.
+    internal bool SameForControl(Frame next,Step proposed=null){
+        if(Same(next))return true;
+        if(!SameLayout(next)||HotButton==0||next.HotButton!=0||Sample.Length!=160*96||
+            !ActionPolicy.HasLabels(this)||!ActionPolicy.HasLabels(next)||Focused!=next.Focused||
+            FocusLabel!=next.FocusLabel||EditableValue!=next.EditableValue||
+            (proposed!=null&&(proposed.Kind!="click"||proposed.Control==null)))return false;
+        var hot=Controls.FirstOrDefault(c=>c.Id==HotButton&&c.Role=="Button");
+        if(hot==null||hot.Box.Width*hot.Box.Height>Bounds.Width*Bounds.Height/6)return false;
+        var colors=new Dictionary<long,int>();int total=0,peak=0;
         for(int i=0;i<Sample.Length;i++){
             int a=Sample[i],b=next.Sample[i];
-            if(Math.Abs((a&255)-(b&255))>19||Math.Abs(((a>>8)&255)-((b>>8)&255))>19||Math.Abs(((a>>16)&255)-((b>>16)&255))>19)
-                if(++changed>Sample.Length/90)return false;
+            if(!Different(a,b))continue;
+            if(!hot.Box.Contains(Bounds.X+i%160*Bounds.Width/160,Bounds.Y+i/160*Bounds.Height/96))return false;
+            long pair=((long)a<<32)|(uint)b;int count;
+            colors.TryGetValue(pair,out count);colors[pair]=count+1;
+            total++;peak=Math.Max(peak,count+1);
         }
-        return true;
+        return total>0&&peak*10>=total*9;
     }
 }
 sealed class Step {
@@ -160,6 +188,11 @@ static class Computer {
     [DllImport("user32")] static extern void mouse_event(uint flags,int x,int y,int delta,UIntPtr extra);
     [DllImport("user32")] static extern uint SendInput(uint n,KeyInput[] input,int sz);
     [DllImport("user32")] static extern short GetAsyncKeyState(int key);
+    static readonly int[] ManualInput={1,2,4,5,6,13,16,17,18,32,91,92};
+    internal static bool InputHeld(){
+        foreach(int key in ManualInput)if(GetAsyncKeyState(key)<0)return true;
+        return false;
+    }
     [DllImport("user32")] public static extern bool RegisterHotKey(IntPtr h,int id,uint mod,uint key);
     [DllImport("user32")] public static extern bool UnregisterHotKey(IntPtr h,int id);
     [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int size);
@@ -186,6 +219,9 @@ static class Computer {
                     target.ContentHandle=child;target.ContentPid=childId;
                     target.IsCalculator=target.App.Equals("CalculatorApp",StringComparison.OrdinalIgnoreCase)&&title=="Calculator";
                 }
+                target.Product=WindowsApps.Identify(target.App,target.ContentPid==0?id:target.ContentPid);
+                if(target.Product=="Xbox")target.App="Xbox";
+                if(target.Product=="Calculator"&&title=="Calculator")target.IsCalculator=true;
                 list.Add(target);
             }catch{}
             return true;
@@ -222,13 +258,7 @@ static class Computer {
         return string.Join("\n",lines);
     }
     public static List<Target> Launchers(){
-        var list=new List<Target>();
-        foreach(string pair in new[]{"Notepad|notepad.exe","Calculator|calc.exe","Paint|mspaint.exe","File Explorer|explorer.exe"}){
-            var a=pair.Split('|');
-            var path=Path.Combine(a[1]=="explorer.exe"?Environment.GetFolderPath(Environment.SpecialFolder.Windows):Environment.SystemDirectory,a[1]);
-            if(File.Exists(path))list.Add(new Target{Launch=path,Title=a[0],App=a[0]});
-        }
-        return list;
+        return WindowsApps.Launchers();
     }
     static void Check(Target w){
         uint pid;GetWindowThreadProcessId(w.Handle,out pid);
@@ -268,25 +298,31 @@ static class Computer {
     internal static bool TitleMatches(Frame f){
         try{Check(f.Window);return Title(f.Window.Handle)==f.Title;}catch{return false;}
     }
-    public static Target Switch(Target target,CancellationToken ct){
+    static void CheckSource(IntPtr foreground,Target source){
+        uint pid;GetWindowThreadProcessId(foreground,out pid);
+        if(pid==System.Diagnostics.Process.GetCurrentProcess().Id)return;
+        if(source==null||foreground!=source.Handle)
+            throw new InvalidOperationException("Another app took focus. Return to Skyfall and try again.");
+        Check(source);
+    }
+    public static Target Switch(Target target,CancellationToken ct,Target source=null){
         ct.ThrowIfCancellationRequested();
-        if(target.Launch==null){Focus(target,ct);return target;}
-        using(var p=Process.Start(new ProcessStartInfo(target.Launch){UseShellExecute=false})){}
-        string pattern=target.App=="File Explorer"?"explorer":target.App;
-        for(int i=0;i<35;i++){
+        if(target.Launch==null){Focus(target,ct,source);return target;}
+        if(!WindowsApps.ValidLauncher(target))throw new InvalidOperationException("That app is not available. Select its running window.");
+        CheckSource(GetForegroundWindow(),source);ct.ThrowIfCancellationRequested();
+        if(target.Launch==WindowsApps.XboxId||target.Launch==WindowsApps.PaintId)WindowsApps.Activate(target);
+        else using(var p=Process.Start(new ProcessStartInfo(target.Launch){UseShellExecute=false})){}
+        for(int i=0;i<(target.Product=="Xbox"?80:35);i++){
             ct.ThrowIfCancellationRequested();Thread.Sleep(180);
-            var w=Windows().FirstOrDefault(x=>x.Handle==GetForegroundWindow() &&
-                (x.App.IndexOf(pattern,StringComparison.OrdinalIgnoreCase)>=0 ||
-                 (target.App=="Calculator"&&x.Title=="Calculator") || (target.App=="Paint"&&x.Title.Contains("Paint"))));
+            var w=Windows().FirstOrDefault(x=>x.Handle==GetForegroundWindow()&&x.Product==target.Product);
             if(w!=null)return w;
         }
-        throw new InvalidOperationException("The app did not come to the front. Choose its window manually.");
+        throw new InvalidOperationException("I couldn’t verify "+target.App+" in front. Select its window to continue.");
     }
-    public static void Focus(Target w,CancellationToken ct){
+    public static void Focus(Target w,CancellationToken ct,Target source=null){
         ct.ThrowIfCancellationRequested();
-        var foreground=GetForegroundWindow();uint pid;GetWindowThreadProcessId(foreground,out pid);
-        if(foreground!=w.Handle&&pid!=Process.GetCurrentProcess().Id)
-            throw new InvalidOperationException("Another app took focus. Return to Skyfall and try again.");
+        var foreground=GetForegroundWindow();
+        if(foreground!=w.Handle)CheckSource(foreground,source);
         if(IsIconic(w.Handle)){ShowWindowAsync(w.Handle,9);Thread.Sleep(350);}
         Check(w);
         if(GetForegroundWindow()==w.Handle){FocusGuard(w);return;}
@@ -375,6 +411,11 @@ static class Computer {
                 }catch(ElementNotAvailableException){f.PartialTree=true;}
             }
         }
+        if(f.Active&&ActionPolicy.HasLabels(f)){
+            var pt=System.Windows.Forms.Cursor.Position;
+            var hot=f.Controls.Where(c=>c.Box.Contains(pt)).ToList();
+            if(hot.Count==1&&hot[0].Role=="Button"&&GetAncestor(WindowFromPoint(pt),2)==w.Handle)f.HotButton=hot[0].Id;
+        }
         using(var b=new Bitmap(f.Bounds.Width,f.Bounds.Height,PixelFormat.Format24bppRgb)){
             using(var g=Graphics.FromImage(b)){var dc=g.GetHdc();try{
                 if(!PrintWindow(w.Handle,dc,2))throw new InvalidOperationException("This app doesn't provide a window image.");
@@ -429,11 +470,11 @@ static class Computer {
             throw new InvalidOperationException("Focus changed while planning. I paused before sending input.");
         Focus(w,ct);
         var now=Capture(w,true,false);ct.ThrowIfCancellationRequested();
-        if(!plan.Same(now))throw new StaleFrameException();
+        if(!plan.SameForControl(now,s))throw new StaleFrameException();
         if(s.Control!=null&&!now.Controls.Any(b=>b.Name==s.Control.Name&&b.Role==s.Control.Role&&b.Box==s.Control.Box))
             throw new InvalidOperationException("The proposed control changed. Stopped.");
         FocusGuard(w);
-        foreach(int k in new[]{1,2,16,17,18,91,92})if(GetAsyncKeyState(k)<0)throw new InvalidOperationException("Manual input detected. Stopped.");
+        if(InputHeld())throw new InvalidOperationException("Manual input detected. Stopped.");
         if(s.Kind=="replace"){
             var field=AutomationElement.FocusedElement;object raw;
             if(field==null||field.Current.IsPassword||!w.Owns(field.Current.ProcessId)||

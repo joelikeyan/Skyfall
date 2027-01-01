@@ -15,6 +15,9 @@ static class ActionPolicy {
     static readonly Regex Caution=new Regex(@"send|submit|post\b|publish|commit|delete|remove|reset|install|uninstall|erase|confirm|checkout|order\b|purchase|pay\b|transfer|bank|sign.in|sign.up|log.in|authenticat|password|security|access|privacy|permission|share|upload|download|invite|save|close|overwrite|accept|agree|allow|deny|dispatch|execute|run\b|billing|connect|settings|account|admin|discard|finish|unsubscribe|address|url\b|search the web|command|print\b|private|secret|token|card number|verification|api key",RegexOptions.IgnoreCase);
     static readonly Regex Nav=new Regex(@"^(next|previous|back|forward|view|show( more| less)?|expand|collapse|details|search|find|filter|sort|zoom in|zoom out|help|preview|refresh|home|history|new tab|first|last|next page|previous page|go back|go forward|contents|index|outline|navigation|open navigation|toggle sidebar|sidebar|more options|menu|tools|list view|grid view|view more|read more|show all)$",RegexOptions.IgnoreCase);
     static readonly Regex Pad=new Regex(@"^(zero|one|two|three|four|five|six|seven|eight|nine|plus|minus|multiply by|divide by|equals|percent|decimal separator|positive negative|square|square root|reciprocal|clear entry|clear|backspace|[0-9])$",RegexOptions.IgnoreCase);
+    static readonly Regex SearchBox=new Regex(@"^(?:search|find)(?: (?:games|games and more|for games|the catalog|xbox|this pc|this folder))?(?:…|\.{3})?$",RegexOptions.IgnoreCase);
+    static readonly Regex LimitedNav=new Regex(@"^(?:back|go back|forward|go forward|up one level|refresh|zoom in|zoom out|list view|grid view)$",RegexOptions.IgnoreCase);
+    static readonly Regex Effect=new Regex(@"\b(buy|subscribe|redeem|checkout|confirm|purchase|pay|send|submit|delete|install|uninstall|grant|authorize|place order|allow|accept|agree|erase|overwrite|remove|execute|reset|sign in|log in|start trial|change password)\b",RegexOptions.IgnoreCase);
     internal static bool LocalPanel(Target w,string title){
         return w!=null&&!External.IsMatch(w.App??"")&&!Caution.IsMatch(title??"");
     }
@@ -35,6 +38,7 @@ static class ActionPolicy {
     }
     public static bool MaySwitch(string goal,Target t,List<Target> choices){
         return Calculator(t)&&Regex.IsMatch(goal,@"\b(calc|calculator)\b",RegexOptions.IgnoreCase)&&
+            !Regex.IsMatch(goal,@"\b(?:how (?:to|do|can)|do not|don['’]t|never|avoid|without|not|instead of)\b",RegexOptions.IgnoreCase)&&
             choices.Count(x=>x.Launch==null&&Calculator(x))<2&&
             (t.Launch==null||!choices.Any(x=>x.Launch==null&&Calculator(x)));
     }
@@ -42,22 +46,36 @@ static class ActionPolicy {
         if(f==null||a.Kind=="switch"||a.Kind=="replace")return false;
         if(a.Kind=="wait")return true;
         var app=f.Window.App??"";var title=f.Title??"";
-        if(Caution.IsMatch(title))return false;
+        if(Caution.IsMatch(title)||Effect.IsMatch(title))return false;
         if(a.Kind=="down"||a.Kind=="up")return a.X==500&&a.Y==500;
         if(a.Kind=="key")return Regex.IsMatch(a.Text,@"^(TAB|SHIFT\+TAB|UP|DOWN|LEFT|RIGHT|HOME|END|PAGEUP|PAGEDOWN|CTRL\+HOME|CTRL\+END|CTRL\+F)$");
         if(a.Kind=="click"&&CalculatorKey(f,a.Control))return true;
-        if(External.IsMatch(app))return false;
+        bool systemNavigation=f.Window.Product=="File Explorer"||f.Window.Product=="Microsoft Edge";
+        bool library=f.Window.Product=="Xbox";
+        if(External.IsMatch(app)&&!systemNavigation)return false;
+        if(f.Captions.Any(c=>Effect.IsMatch(c))&&!library)return false;
         if(a.Kind=="type"){
             if(string.IsNullOrWhiteSpace(a.Text)||a.Text.Length>250||!f.Active||!f.CanType||f.EditableValue!=""||f.Focused==null)return false;
             var editor=f.Controls.SingleOrDefault(c=>c.Role=="Edit"&&c.Describe()==f.FocusLabel);
-            if(editor==null||!Regex.IsMatch(editor.Name,@"^(notes?|draft|description|title|text|name|summary|caption|subject|comment|answer|find|search|filter)$",RegexOptions.IgnoreCase))return false;
+            if(editor==null||f.Controls.Count(c=>c.Role=="Edit"&&string.Equals(c.Name,editor.Name,StringComparison.OrdinalIgnoreCase))!=1)return false;
+            if(systemNavigation||library){
+                if(f.Window.Product=="Microsoft Edge"||!SearchBox.IsMatch(editor.Name)||!string.IsNullOrEmpty(carried))return false;
+            }else if(!Regex.IsMatch(editor.Name,@"^(notes?|draft|description|title|text|name|summary|caption|subject|comment|answer|find|search|filter)$",RegexOptions.IgnoreCase))return false;
             if(Regex.IsMatch(a.Text,@"[\p{C}]|://|www\.|^(\s*[-=+@/\\])")||Caution.IsMatch(a.Text))return false;
             return (!string.IsNullOrWhiteSpace(carried)&&carried==a.Text)||
                 (goal!=null&&goal.IndexOf(a.Text,StringComparison.OrdinalIgnoreCase)>=0);
         }
         if(a.Kind!="click"||a.Control==null)return false;
         var c1=a.Control;
-        if(Caution.IsMatch(c1.Name)||c1.Name.Length==0||f.Controls.Count(c=>c.Name==c1.Name&&c.Role==c1.Role)!=1)return false;
+        if(Caution.IsMatch(c1.Name)||Effect.IsMatch(c1.Name)||c1.Name.Length==0||f.Controls.Count(c=>string.Equals(c.Name,c1.Name,StringComparison.OrdinalIgnoreCase)&&c.Role==c1.Role)!=1)return false;
+        if(systemNavigation)return (c1.Role=="Button"&&LimitedNav.IsMatch(c1.Name))||
+            (f.Window.Product=="File Explorer"&&c1.Role=="Edit"&&SearchBox.IsMatch(c1.Name));
+        if(library){
+            if(c1.Role=="Edit")return SearchBox.IsMatch(c1.Name);
+            if(c1.Role=="Button"||c1.Role=="TabItem"||c1.Role=="MenuItem")
+                return LimitedNav.IsMatch(c1.Name)||SearchBox.IsMatch(c1.Name)||Regex.IsMatch(c1.Name,@"^(home|library|my library|store|games|all games|details|see all|show more|filters?)$",RegexOptions.IgnoreCase);
+            return (c1.Role=="ListItem"||c1.Role=="Hyperlink")&&c1.Name.Length>=4&&goal!=null&&goal.IndexOf(c1.Name,StringComparison.OrdinalIgnoreCase)>=0;
+        }
         if(c1.Role=="Edit"||c1.Role=="TabItem")return true;
         return (c1.Role=="Button"||c1.Role=="MenuItem"||c1.Role=="TreeItem")&&Nav.IsMatch(c1.Name);
     }

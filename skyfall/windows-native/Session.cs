@@ -194,7 +194,8 @@ partial class App {
         Segments("Action speed",new[]{"Fast","Balanced","Deliberate"},pace,i=>pace=i);
         Segments("Step limit",new[]{"4","12","24"},Array.IndexOf(new[]{4,12,24},stepLimit),i=>stepLimit=new[]{4,12,24}[i]);
         Caption("Fast uses named controls and checks each result. Detailed uses the visual planner for each step. Review always uses detailed planning.");
-        Caption("Changing apps, overwriting text or an uncertain step may need a review. Move the mouse or use the stop shortcut to take over.");
+        Caption("Auto opens supported apps you name and handles routine steps. A new app or a consequential action may still need you. When the border turns amber, move freely to review. Ctrl + Enter approves.");
+        if(rememberedWindows.Count>0)Options("Allowed this session",Choice("Forget "+rememberedWindows.Count+(rememberedWindows.Count==1?" window":" windows"),()=>{rememberedWindows.Forget();OpenPane(pane);}));
         Options("Read only",Choice("Switch to Guide",()=>ChangeMode("Guide"),mode=="Guide"),Choice("Use Computer",()=>ChangeMode("Screen"),mode=="Screen"));
     }
     void LogPane(){
@@ -288,7 +289,7 @@ partial class App {
         if(checking||Busy)return;
         checking=true;
         string id=Engine.Model;diagnostic="Checking local services…";OpenPane("Settings");
-            var report=new List<string>{"Skyfall   ·   Windows 0.9.1"};
+            var report=new List<string>{"Skyfall   ·   Windows 0.9.2"};
         try{
             report.Add(await Task.Run(()=>{
                 try{Engine.Check(id,true);return "Ollama   ·   "+id+"   ·   Vision available";}

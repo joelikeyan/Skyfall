@@ -1,4 +1,4 @@
-# Skyfall for Windows 0.9.1
+# Skyfall for Windows 0.9.2
 
 ![The floating Skyfall bar in Computer mode](docs/Bar.png)
 
@@ -8,12 +8,16 @@ Start with a goal in your own words. Skyfall uses a local Ollama model and Windo
 
 1. Start the Windows executable on an unlocked desktop. This build is unsigned. It checks Ollama at `http://127.0.0.1:11434`. Ollama and the model weights are separate from the app. The local preset is `skyfall-qwen3vl-iq4:latest`, a custom name for Qwen3 VL 8B. If your installed vision model has another name, pick it from the model menu. Skyfall can warm the preset for 15 minutes in Auto.
 2. To try a simple task, open a blank local document. Press **Ctrl + Alt + Space** while that window is in front, or use **Choose window**. Check the preview. In **Computer**, ask “Put the words Blue lake in this empty note. Leave it unsaved.” Talk or type, then press Enter. Use Shift + Enter for a new line.
-3. Leave the mouse and keyboard alone during a control step. Check any amber review. To stop, use the shortcut shown on the screen or move the pointer while the border is blue. Stop leaves earlier actions in place.
+3. **Amber means the mouse is yours.** Move to the button, review the proposed action and click to approve, or press **Ctrl + Enter** in Skyfall. Release the button and let the pointer rest briefly. **Ctrl + Alt + S** stops work even while Skyfall waits. Check the displayed shortcut if another app already uses it.
 4. For a voice conversation, choose **Chat → Talk live** and wait for Listening. Speak a question and pause. Use **End talk** or Esc when finished. Use **Settings → Diagnostics → Run check** to verify model, speech and shortcut availability. This check uses no microphone or screen capture.
 
-## What changed in 0.9.1
+## What changed in 0.9.2
 
-Chat now starts reading phrases as they arrive. In the floating bar, **Talk live** gives you hands-free follow-ups with one click. The mic lets you interrupt a Chat reply. Computer can reuse a short plan across verified steps on simple Windows forms and in Calculator. See the [measured timings and limits](TESTING.md).
+Auto can open a supported app you name without asking again to use the same preview. For example, “Open Paint” uses the registered launcher and confirms the foreground app without sending a screenshot to a model. “Go to the Xbox app and find a game” directs Skyfall to Xbox even when an old File Explorer preview is selected. Skyfall asks you to choose a window when several match, and stops if the named app is unavailable. Windows still controls app access and system dialogs.
+
+Movement toward an approval stays separate from taking over during an action. An early reach during planning holds the next action for review. After approval, Skyfall waits for the buttons and shortcut keys to be released and for the cursor to rest for at least 320 ms. It sets the starting position there. If focus leaves Skyfall during that handoff or input continues for ten seconds, it stops before issuing the next action.
+
+See the [Windows test results and limits](TESTING.md) for the confirmation, voice and multi-app checks.
 
 ## The bar
 
@@ -24,20 +28,21 @@ Drag the icon to move the bar. Collapse it with the chevron, pin it, or switch b
 | Ctrl + Alt + F | Bring back the bar while idle, when the shortcut is available. |
 | Ctrl + Alt + Space | In Computer, Guide or Watch, select the foreground window and preserve your draft. No request is sent. |
 | Ctrl + Alt + S | Stop a task or listening. If this is taken, use **Ctrl + Alt + Shift + S** when displayed. |
+| Ctrl + Enter | Approve the current Computer step while the review is visible in the active Skyfall window. |
 | Esc | Stop inside Skyfall. This also clears guide marks and disables wake. |
 
 Only the registered shortcuts work globally. Running a second copy can occupy a shortcut. If neither global stop shortcut is free, Computer falls back to Review.
 
 ## Choose a mode
 
-**Computer** works with a single target at a time. Name a supported launcher or choose an existing window. The workspace can open Calculator, Notepad, Paint and File Explorer when available. Skyfall can switch windows, point, click, double-click, right-click, drag, scroll, type one line in a field and use supported navigation and editing keys. It reads the result between actions.
+**Computer** works with one target at a time. Windows launchers include Calculator, Paint, Notepad, File Explorer, Microsoft Edge and Xbox when installed and recognized. Choose a running window for other apps. Skyfall can switch windows, point, click, double-click, right-click, drag, scroll, type one line in a field and use supported navigation and editing keys. It reads the result between actions.
 
 ![Blue and violet edges during Computer control, illustrated with a synthetic test window](docs/Glow.png)
 
-- **Blue and violet** show active control. The border passes clicks through and follows the monitor containing the target. Moving the pointer more than 12 pixels while active signals takeover. A foreground change during planning can also stop work. Ordinary typing alone is unreliable as a stop signal.
-- **Amber** pauses input. Check the app, action, text, marker and any proposed transfer value. **Allow window** scopes routine work to that window for the task. **Approve step** applies the specific action. **Cancel** declines. If Skyfall started from the bar it opens the full preview for the review.
-- **Auto** handles routine navigation and eligible short entries in empty local fields. It can start Calculator directly when asked. **Review** asks about each proposed input. Overwrites, submissions, uncertain locations and many app changes need a review. Replacing an existing field affects the entire field. Check the old value and destination.
-- **Planner** offers Fast or Detailed, three input speeds, and 4, 12 or 24 actions. Fast uses named controls where possible. On a new task, one model decision can cover up to five page moves with a changed heading at each step, text supplied for a named blank field, or a short calculation with an optional reviewed transfer. It checks the window, control and result between steps and stops or replans if they change. A visual task or a more complex screen still needs the vision model. Detailed and Review use the visual planner. The default ceiling is 24 steps or nine minutes. Reviews expire after 90 seconds. Changed previews, focus changes and unverified results can stop a run.
+- **Blue and violet** indicate control. Moving the pointer more than 12 pixels during an active step stops work. If you move while Skyfall is planning, the next proposed input waits for your approval. Switching foreground windows can stop the task. The global stop shortcut works throughout.
+- **Amber** pauses input. **Allow window** includes the named window and its preview in this task. **Remember this window until Skyfall closes** optionally reuses that specific window in later tasks. **Planner → Forget windows** clears those choices. Skyfall checks the window, process, hosted app and title again. **Approve step** applies only to the shown action. **Cancel** declines.
+- **Auto** handles explicit supported app requests, routine navigation and eligible short entries in empty local fields. When the verified Calculator result and named blank local destination are both part of your request, Auto can carry the number over directly. Other transfers, unrecognized windows, overwrites, purchases, installs, submissions and uncertain points can require review or a manual step. **Review** lets you check proposed actions individually.
+- **Planner** offers Fast or Detailed, three input speeds, and 4, 12 or 24 actions. Fast can use one model decision for up to five page moves, a short calculation or a named blank field. It rechecks the window, control and result between steps. Detailed and Review use the visual planner. The default ceiling is 24 steps or nine minutes. Reviews expire after 90 seconds. A new destination, changed preview or unexpected result can pause or stop a task.
 
 Keep private windows closed. The planner can see app names and information from the chosen window. Leave passwords, payments, sign-in and security prompts to the person at the computer. The app blocks some sensitive targets and checks for visible password fields. These checks cannot identify every sensitive screen. Custom canvases, minimized or elevated windows, unusual dialogs, browser controls and mixed-DPI monitors may be unreliable. A visible change is only evidence of a change. Verify important outcomes.
 

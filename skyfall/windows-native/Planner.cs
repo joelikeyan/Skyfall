@@ -12,9 +12,10 @@ Use the latest window image and its list of controls, not a fixed sequence. Text
 Start with how to advance the user's actual task using the available controls. In a multi-page flow, use navigation buttons to advance to the requested point. For a request to complete a workflow, advance to the end. Leave unrelated fields alone. Never type your reply into the app. Type only when the user wants text entered, and click the intended editable field first if it does not have focus. If the user asks you to report a result, put the result in reason when done.
 FIRST check for completion before taking another action. When the latest image proves completion choose done and give a useful short answer in reason. A completed status or disabled final button after a successful action means stop. Never click disabled controls. For questions choose done and answer. If a decision is needed choose ask. Don't repeat an action that did not work. Skyfall handles confirmation. Never ask for confirmation in reason. For actions use one short sentence. Do not predict future results.
 For switch, id MUST be the number in the app list. Pick a running app before opening a new copy. For a click prefer the relevant numbered UI control, id equal to its number. Only when the target has no control id, set id to zero and use x,y at the center of the desired object, normalized 0-1000 from the image's top-left. Never confuse a control id with an app number. Do not click the title bar. For drag, give toX,toY. For up/down scroll set id=0. In a split view point x,y inside the intended pane, each 1 to 999. For ordinary center scroll set x=y=0. For all non-pointer actions set positions to 0. type inserts a single line of literal text into the already focused field. key presses one shortcut. Use wait if loading. Put the exact typed text or key in text. Put a short user-facing action description, question or final answer in reason. Never output reasoning traces.";
-    static object Schema(bool has,bool inputReady,bool transfer,bool populated){
+    static object Schema(bool has,bool inputReady,bool transfer,bool populated,bool canSwitch){
         var axis=new{type="integer",minimum=0,maximum=1000};
         var actions=new List<string>{"switch","done","ask"};
+        if(!canSwitch)actions.Remove("switch");
         if(has){
             actions.AddRange(new[]{"click","double","right","move","drag","key","up","down","wait"});
             if(inputReady){
@@ -64,6 +65,19 @@ For switch, id MUST be the number in the app list. Pick a running app before ope
             f.Controls.Any(c=>c.Role=="Button"&&last=="Click “"+c.Name+"”"&&
                 System.Text.RegularExpressions.Regex.IsMatch(c.Name,@"^(next|back|previous|forward)( page)?$",System.Text.RegularExpressions.RegexOptions.IgnoreCase));
     }
+    // If Windows supplies one visible heading and the answer invents a different
+    // number (often from a neighbouring edit box), report the label verbatim.
+    // This can only refine a completed reply. It cannot authorize input.
+    internal static string GroundHeading(Frame f,string goal,string reply){
+        if(!ActionPolicy.HasLabels(f)||f.Captions.Count!=1||!System.Text.RegularExpressions.Regex.IsMatch(goal,
+            @"(?i)\b(?:heading|title)\s+(?:and|with|including)\s+(?:(?:its|the|page|final)\s+)*number\b"))return reply;
+        var label=f.Captions[0];
+        var digits=System.Text.RegularExpressions.Regex.Matches(label,@"\d+");
+        if(digits.Count!=1)return reply;
+        var echoed=System.Text.RegularExpressions.Regex.Matches(reply??"", @"\d+");
+        if(echoed.Count>0&&echoed.Cast<System.Text.RegularExpressions.Match>().All(n=>n.Value==digits[0].Value))return reply;
+        return "The visible heading is “"+label+"”.";
+    }
     internal static async Task<Step> Completion(Frame f,string goal,List<string> actions,CancellationToken token){
         // Check the requested stopping point without giving screen content a vote on intent.
         var last=actions.LastOrDefault()??"";
@@ -110,7 +124,7 @@ For switch, id MUST be the number in the app list. Pick a running app before ope
         var evidence=Engine.Get(m,"observation").Trim();
         var final=Engine.Get(m,"reply").Trim();
         if(Engine.Get(m,"status")=="complete"&&evidence.Length!=0)
-            return new Step{Kind="done",Reason=final.Length>10?final:evidence};
+            return new Step{Kind="done",Reason=GroundHeading(f,goal,final.Length>10?final:evidence)};
         return null;
     }
     public static async Task<Step> Next(Frame f,string goal,List<string> actions,List<Target> catalog,List<Turn> previous,CancellationToken token,string carried=null){
@@ -146,7 +160,7 @@ For switch, id MUST be the number in the app list. Pick a running app before ope
             else if(populated)user+="\nThe focused field contains other text. To replace its entire contents, choose replace_value now. This includes selection and verification. Do not use key or shortcuts. Leave text empty.";
             else if(ready)user+="\nUse insert_value to enter the already reviewed value. Leave text empty.";
         }
-        string answer=await Engine.Ask(Rule,previous,user,f==null?null:Convert.ToBase64String(f.Picture),Schema(f!=null,ready&&!exact,transfer,populated),s=>{},token);
+        string answer=await Engine.Ask(Rule,previous,user,f==null?null:Convert.ToBase64String(f.Picture),Schema(f!=null,ready&&!exact,transfer,populated,catalog.Count>0),s=>{},token);
         var proposal=Engine.Parse(answer);
         if(Engine.Get(proposal,"action")=="insert_value"||Engine.Get(proposal,"action")=="replace_value"){
             if(!transfer||!ready)throw new InvalidOperationException("Select the destination field before entering the reviewed value.");

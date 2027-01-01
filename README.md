@@ -4,15 +4,15 @@
 
 Skyfall is a local assistant for Windows and Android. The two apps build independently and can use the same Ollama model. They exchange plain text drafts when you choose to share them. Screens, chat histories and approvals stay with each app.
 
-## [Windows 0.9.1](skyfall/windows-native/README.md)
+## [Windows 0.9.2](skyfall/windows-native/README.md)
 
 ![Skyfall floating bar](skyfall/windows-native/docs/Bar.png)
 
-Speak or type a task in **Computer**. Skyfall can open a supported app, operate the mouse and keyboard, and check the result as it goes. **Ctrl + Alt + Space** previews the active window. The blue and violet border shows active control. Amber pauses for review. Move the pointer during active control or press the displayed stop shortcut to take over.
+Speak or type a task in **Computer**. **Auto** can open a supported app you name, navigate and check the result. **Ctrl + Alt + Space** selects the foreground window. When the border turns amber, move freely to review. Click the approval button or press **Ctrl + Enter** in Skyfall. Use the displayed stop shortcut at any time.
 
 - **Guide** answers questions about a selected window and can point to a visible control. **Watch** waits for a specific visible change without sending input.
 - **Chat → Talk live** starts a local conversation. Replies can start playing while Qwen is writing. Tap the mic to interrupt with a follow-up. **End talk** or Esc ends the session.
-- **Fast** can reuse a single model plan for short page moves, named blank fields and simple Calculator tasks. Each input still depends on fresh Windows evidence. Switching to another app to enter a value requires review.
+- **Fast** can use one model plan for short page moves, named blank fields and simple Calculator tasks. It can put a verified calculation into an explicitly named empty local field. Other transfers, overwrites and consequential clicks still need review.
 - **Code** proposes edits to one file using up to five related files, with direct Ollama or local OpenCode.
 - Expand **Workspace** for the editor and conversation list. Return with **Floating bar**. The compact bar, context, settings, planner and log share one session.
 

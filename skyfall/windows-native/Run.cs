@@ -259,9 +259,20 @@ partial class App {
         return front==hwnd||(target!=null&&front==target.Handle);
     }
     void Decide(bool yes){
-        var d=decision;decision=null;ClosePreview();Show("Review",false);
-        L("ReviewText").Text="";B("Accept").Content="";
+        var d=decision;decision=null;ClosePreview();
+        if(d!=null&&yes&&control!=null){
+            // Keep the surface in place while the click is being released. A second
+            // click must not land on a different control or the underlying desktop.
+            B("Deny").IsEnabled=B("Accept").IsEnabled=false;
+            var option=UI<CheckBox>("RememberWindow");
+            keepWindow=option.IsVisible&&option.IsChecked==true;option.IsEnabled=false;
+            SetStatus("Approved. Let the mouse rest to resume.");
+        }else HideReview();
         if(d!=null)d.TrySetResult(yes);
+    }
+    void HideReview(){
+        Show("Review",false);Show("RememberWindow",false);L("ReviewText").Text="";B("Accept").Content="";
+        B("Deny").IsEnabled=B("Accept").IsEnabled=true;
     }
     void Front(){
         if(closing)return;
@@ -271,23 +282,35 @@ partial class App {
     int reviewCount,stepCount;
     long reviewTime;
     FastPlan fast;
-    async Task<bool> Confirm(string text,string label,CancellationToken cancel){
+    readonly TaskWindows rememberedWindows=new TaskWindows("");
+    bool keepWindow,leaveAppInFront;
+    async Task<bool> Confirm(string text,string label,CancellationToken cancel,bool offerRemember=false){
         cancel.ThrowIfCancellationRequested();
         if(closing)return false;
         var waiting=Stopwatch.StartNew();reviewCount++;
         if(control!=null)control.Review();
         if(barActive)SwitchView(false,true);
+        keepWindow=false;
+        var keep=UI<CheckBox>("RememberWindow");keep.IsChecked=false;keep.IsEnabled=true;
+        Show("RememberWindow",offerRemember);
         Record("Review",text);
-        SetStatus(mode=="Code"?"Waiting for your review. Only Save as writes a file.":"Review this step before Skyfall continues.");
+        SetStatus(mode=="Code"?"Waiting for your review. Only Save as writes a file.":
+            control==null?"Review this step before Skyfall continues.":"Paused. Move the mouse freely or press Ctrl + Enter to approve. Esc stops.");
         Front();var ask=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);decision=ask;
         L("ReviewText").Text=text;B("Accept").Content=label;Show("Review",true);B("Deny").Focus();
         await Task.WhenAny(ask.Task,Task.Delay(90000,cancel));
         if(ask==decision)Decide(false);
-        reviewTime+=waiting.ElapsedMilliseconds;
         cancel.ThrowIfCancellationRequested();
         bool approved=await ask.Task;
+        keepWindow=approved&&offerRemember&&keepWindow;
         Record("Review",approved?"Approved":"Declined or timed out");
-        if(approved)Phase(null,"Resuming");
+        if(approved&&control!=null){
+            try{await control.Resume(cancel);}
+            finally{HideReview();}
+            cancel.ThrowIfCancellationRequested();
+            Phase(null,"Resuming");
+        }
+        reviewTime+=waiting.ElapsedMilliseconds;
         return approved;
     }
     void OpenApp(){
@@ -362,7 +385,7 @@ partial class App {
         UI<Image>("Snapshot").Source=img;Show("SnapHint",false);Render();Reply(latest);
     }
     async Task<string> UseComputer(string goal,List<Turn> history,CancellationToken token){
-        reviewCount=stepCount=0;reviewTime=0;
+        reviewCount=stepCount=0;reviewTime=0;leaveAppInFront=false;
 #if TEST
         var timing=Stopwatch.StartNew();
 #endif
@@ -380,7 +403,11 @@ partial class App {
             await Task.Delay(45000,token);return "Test timed out.";
         }
 #endif
+        var access=new TaskWindows(goal);
         var moves=new List<string>();Frame f=shot;
+        // An explicit new destination supersedes an old preview. Do not focus,
+        // capture or send a stale Explorer/browser window to decide how to open Xbox.
+        if(access.Product!=null&&!access.AlreadyThere(f))f=null;
         var last="-";int repeats=0;string carried=null;bool transferred=false;
         int maxSteps=stepLimit;string verifiedText=null;
         for(int i=0;i<maxSteps;i++){
@@ -388,22 +415,39 @@ partial class App {
             if(f!=null&&i==0){
                 // Compare like with like. An approved window gains a focus ring on activation.
                 // Later iterations already have the frame captured immediately after the last step.
+                if(access.JustOpen&&access.AlreadyThere(f)){
+                    Phase(f.Window,"Opening "+access.Product);
+                    await Task.Run(()=>Computer.Focus(f.Window,token),token);
+                    token.ThrowIfCancellationRequested();
+                    leaveAppInFront=true;stepCount++;AddBubble("action","1. Switch to "+access.Product);
+                    return access.Product+" is open.";
+                }
                 Phase(f.Window,"Checking "+f.Window.App);
                 if(f.Active||Auto)await Task.Run(()=>Computer.Focus(f.Window,token),token);
                 var next=await Observe(f.Window,token);token.ThrowIfCancellationRequested();
-                if(!f.Same(next)){
+                if(!f.SameForControl(next)){
                     Display(next,null);
                     if(!await Confirm("The preview changed. Use the updated window for this task?","Use window",token))return "Stopped before sharing the changed window.";
                     if(Auto)await Task.Run(()=>Computer.Focus(f.Window,token),token);
                 }
-                f=next;Display(f,null);
+                f=next;access.Grant(f);Display(f,null);
             }
             token.ThrowIfCancellationRequested();
             string state="Step "+(i+1)+"   ·   "+(f==null?"Choosing an app":"Checking "+f.Window.App);
             SetStatus(state+"…");
             var foreground=Computer.GetForegroundWindow();
             if(foreground!=hwnd&&(f==null||foreground!=f.Window.Handle))return "You switched windows. Skyfall stopped.";
-            Phase(foreground==hwnd?null:f.Window,state,true);
+            control.Phase(foreground,state,true,true);
+#if TEST
+            if(LiveChecks.ReachLab&&i==0){
+                // Expose the production planning interval long enough to move
+                // the pointer before a decision arrives, with no input generated.
+                SetStatus("Move over the disposable card before the next step.");
+                for(int tick=0;tick<450&&!control.Pointer.ReviewNeeded;tick++)await Task.Delay(100,token);
+                if(!control.Pointer.ReviewNeeded)return "No movement observed. Test stopped without input.";
+                File.AppendAllText("indicator-check.txt","Motion before planner result, action must wait for review\n");
+            }
+#endif
             if(verifiedText!=null){
                 if(!await Planner.NeedsMoreAfterEntry(goal,verifiedText,token))
                     return "I entered the text and verified it.";
@@ -412,7 +456,9 @@ partial class App {
             var catalog=Computer.Catalog(f==null?null:f.Window);
             if(Auto&&(catalog.Any(x=>x.Launch==null&&ActionPolicy.Calculator(x))||(f!=null&&ActionPolicy.Calculator(f.Window))))
                 catalog.RemoveAll(x=>x.Launch!=null&&ActionPolicy.Calculator(x));
-            var a=fast==null?await Planner.Next(f,WithNotes(goal),moves,catalog,history,token,carried):
+            access.Narrow(catalog,f);
+            var a=f==null&&i==0?access.FirstStep(catalog,fast!=null&&history.Count==0):null;
+            if(a==null)a=fast==null?await Planner.Next(f,WithNotes(goal),moves,catalog,history,token,carried):
                 await fast.Next(f,WithNotes(goal),moves,catalog,history,token,carried);
 #if TEST
             if(LiveChecks.Restricted&&fast!=null&&f!=null&&(f.Window.IsCalculator||f.Window.Pid==LiveChecks.FixtureId))
@@ -421,38 +467,50 @@ partial class App {
                     "lab · simple "+ActionPolicy.HasLabels(f)+" · partial "+f.PartialTree+" · "+f.Captions.Count+" captions")+"\n");
 #endif
             token.ThrowIfCancellationRequested();
-            control.Pointer.Check(token);
             if(Auto){
                 var fg=Computer.GetForegroundWindow();
                 if(fg!=hwnd&&(f==null||fg!=f.Window.Handle))
                     return "You switched windows. I paused before sending more input.";
             }
-            if(a.Kind=="done"||a.Kind=="ask")return (string.IsNullOrWhiteSpace(a.Reason)?"Please review the window.":a.Reason);
+            if(a.Kind=="ask"||a.Kind=="done"){
+                if(string.IsNullOrWhiteSpace(a.Reason))return "Please review the window.";
+                return a.Kind=="done"?Planner.GroundHeading(f,goal,a.Reason):a.Reason;
+            }
             string description=a.Description();
             if(description==last){if(++repeats>=2&&!ActionPolicy.CalculatorKey(f,a.Control)) return "The same step was proposed again. I stopped to prevent a loop.";}else repeats=0;
             last=description;
             if(a.Kind=="switch"){
-                var carry=f==null?"":(a.Text??"").Trim();
+                if(!access.Visit(a.Destination))return "I stopped before switching back again without making progress. Select the window you want to use.";
+                var carry=access.Carry(f,a.Text,a.Destination);
                 if(carry.Length>500||carry.Any(char.IsControl))return "The value to carry between windows is too long or contains line breaks. Try a shorter selection.";
                 var remember=carry.Length==0?"":"\nKeep this value for the task · “"+carry+"”";
-                bool direct=Auto&&carry.Length==0&&ActionPolicy.MaySwitch(goal,a.Destination,catalog)&&
-                    (a.Destination.Launch!=null||Computer.GetForegroundWindow()==hwnd);
+                bool number=fast!=null&&carry.Length>0&&fast.VerifiedNumber(f,a.Destination,carry,goal);
+                bool direct=Auto&&!control.Pointer.ReviewNeeded&&(number||carry.Length==0&&(access.Named(a.Destination,catalog)||access.Known(a.Destination)||
+                    rememberedWindows.Known(a.Destination)||(a.Destination.Product=="Calculator"&&ActionPolicy.MaySwitch(goal,a.Destination,catalog))));
                 if(!direct&&!await Confirm(a.Destination.ToString()+remember+(Auto?
-                    "\nUse this window with local Qwen for the task, including routine steps and short entries in empty local fields?":
-                    "\nSwitch to this app to review its preview?"),Auto?"Allow window":"Continue",token))
+                    "\nUse this window with the local model for routine steps in this task?":
+                    "\nOpen this window and use its preview with the local model?"),Auto?"Allow window":"Continue",token,Auto&&!access.JustOpen&&carry.Length==0))
                     return "Stopped before switching apps.";
+                bool saveWindow=!direct&&keepWindow;
                 if(a.Destination.Launch==null&&a.Destination.Handle==IntPtr.Zero)return "This window is unavailable.";
                 Phase(a.Destination,"Opening "+a.Destination.App);
-                var w=await Task.Run(()=>Computer.Switch(a.Destination,token),token);
-                Phase(w,"Reading "+w.App,true);
+                var w=await Task.Run(()=>Computer.Switch(a.Destination,token,direct&&f!=null?f.Window:null),token);
+                token.ThrowIfCancellationRequested();
+                control.Phase(w.Handle,"Reading "+w.App,true,true);
+                if(access.JustOpen&&w.Product==access.Product&&Computer.GetForegroundWindow()==w.Handle){
+                    leaveAppInFront=true;stepCount++;AddBubble("action",(i+1)+". "+description);
+                    if(f==null&&shot!=null)ReleaseTarget();
+                    return access.Product+" is open.";
+                }
                 await Task.Delay(w.ContentHandle==IntPtr.Zero?230:360,token);
                 var fresh=await Observe(w,token);token.ThrowIfCancellationRequested();Display(fresh,null);
-                bool known=Auto&&((direct&&ActionPolicy.Calculator(w))||
-                    (!direct&&a.Destination.Launch==null&&fresh.Title==a.Destination.Title&&fresh.Window.Handle==a.Destination.Handle));
+                bool known=WindowsApps.Expected(a.Destination,fresh);
                 if(!known){
-                    if(!await Confirm("Send this preview to the local model and continue the task?","Continue",token))return "Stopped before sharing the new window.";
+                    if(!await Confirm("The window changed while opening. Use the updated preview with the local model?","Use preview",token))return "Stopped before sharing the new window.";
                     if(Auto)await Task.Run(()=>Computer.Focus(w,token),token);
                 }
+                access.Grant(fresh);
+                if(known&&saveWindow)rememberedWindows.Grant(fresh);
                 carried=carry;transferred=false;
                 if(carry.Length!=0)description+=" · Value from previous window "+Engine.Stringify(carry);
                 f=fresh;
@@ -462,7 +520,7 @@ partial class App {
             }else{
                 if(f==null)throw new Exception("Select a window first.");
                 Display(f,a);
-                bool automatic=Auto&&ActionPolicy.Routine(a,f,goal,carried);
+                bool automatic=Auto&&!control.Pointer.ReviewNeeded&&ActionPolicy.Routine(a,f,goal,carried);
                 if(!automatic&&!await Confirm(f.Window.App+"  ·  "+description+(string.IsNullOrWhiteSpace(a.Reason)?"":"\n"+a.Reason),"Approve step",token))
                     return "Stopped before "+description+".";
                 SetStatus("Applying "+description);
@@ -487,15 +545,22 @@ partial class App {
                         (x.ContentPid==0?x.Pid:x.ContentPid)==(f.Window.ContentPid==0?f.Window.Pid:f.Window.ContentPid));
                     if(child==null)return description+" was sent. A different window came forward. Choose it to continue.";
                     AddBubble("action",(i+1)+". "+description);
-                    if(!await Confirm(child.ToString()+"\nA new window opened. Include it in this task?","Review window",token))return "Paused before reading the new window.";
+                    bool knownChild=Auto&&(access.Known(child)||rememberedWindows.Known(child));
+                    if(!knownChild&&!await Confirm(child.ToString()+"\nInclude this new window and its local model preview in this task?","Allow window",token,Auto))return "Paused before reading the new window.";
+                    bool saveChild=!knownChild&&keepWindow;
                     var frame=await Observe(child,token);token.ThrowIfCancellationRequested();Display(frame,null);
-                    if(!await Confirm("Continue with this new window and share its preview with the local model?","Continue",token))return "Paused before sharing.";
+                    if(frame.Title!=child.Title){
+                        saveChild=false;
+                        if(!await Confirm("The new window changed. Use its updated preview?","Use preview",token))return "Paused before sharing.";
+                    }
+                    access.Grant(frame);if(saveChild)rememberedWindows.Grant(frame);
+                    access.Progress();
                     if(fast!=null)fast.Clear();
                     if(Auto)await Task.Run(()=>Computer.Focus(child,token),token);
                     f=frame;moves.Add(description);moves.Add("Changed window to "+f.Title);
                     continue;
                 }
-                Phase(f.Window,"Checking result",true);
+                control.Phase(f.Window.Handle,"Checking result",true,true);
                 var after=await Observe(f.Window,token);
                 if(automatic&&!f.ChangedAfter(after)&&a.Kind!="key"){
                     await Task.Delay(380,token);
@@ -515,6 +580,7 @@ partial class App {
                 if((a.Kind=="type"||a.Kind=="replace")&&f.Focused!=null&&after.Focused==f.Focused&&after.Active&&
                     after.EditableValue==a.Text&&(fast==null||!fast.VerifyingField))verifiedText=a.Text;
                 f=after;
+                access.Grant(after);access.Progress();
                 if(a.Kind=="click"&&transferred){carried=null;transferred=false;}
                 if((a.Kind=="type"||a.Kind=="replace")&&!string.IsNullOrEmpty(carried))transferred=true;
             }
@@ -574,7 +640,7 @@ partial class App {
                 reply=await UseComputer(prompt,history,token);
                 token.ThrowIfCancellationRequested();
                 if(control!=null)control.Dispose();
-                if(StillInTask())Front();
+                if(!leaveAppInFront&&StillInTask())Front();
             } else if(mode=="Guide"){
                 reply=watchRequested?await Watch(WithNotes(prompt),token):await Guide(WithNotes(prompt),history,token);
             } else if(mode=="Code"){
@@ -623,7 +689,7 @@ partial class App {
             if(control!=null)control.Dispose();
             if(mode!="Screen"&&!token.IsCancellationRequested&&win.IsActive)Front();
             var reason=interruptForVoice?"Reply interrupted.":
-                control!=null&&control.Yielded?"You took over. Skyfall stopped. Check the last action before continuing.":
+                control!=null&&control.Yielded?control.StopReason:
                 token.IsCancellationRequested&&mode=="Talk"?"Reply stopped.":
                 token.IsCancellationRequested?"Stopped or timed out. Check the last action.":e.Message;
             AddBubble("action",reason);Reply(reason);SetStatus("Ready to retry.");thread.turns.Add(new Turn("assistant","[Stopped without completing the request]"));
@@ -684,7 +750,7 @@ partial class App {
         AddBubble("user",goal);AddBubble("action","1. Click “Next”");Display(card,null);
         SetStatus("Step 2   ·   Checking Skyfall Lab…");SetBusy(true);render("Active",1144,754);
         Display(card,action);
-        SetStatus("Step 2   ·   Checking SkyfallLab…");
+        SetStatus("Paused. Move the mouse freely or press Ctrl + Enter to approve. Esc stops.");
         SetBusy(true);Show("Review",true);L("ReviewText").Text="SkyfallLab  ·  "+action.Description()+"\nClick Finish to complete the card and reveal the final heading and number.";B("Accept").Content="Approve step";
         render("Review",1144,754);render("Small",824,552);
         foreach(bool review in new[]{false,true}){

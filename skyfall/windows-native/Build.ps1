@@ -7,7 +7,7 @@ try {
     $speech = (Get-ChildItem "$env:windir\Microsoft.NET\assembly\GAC_MSIL\System.Speech\v4.0_4.0.0.0__31bf3856ad364e35\System.Speech.dll").FullName
     $refs = @("System","System.Core","System.Web.Extensions","System.Drawing","System.Windows.Forms","System.Xaml","System.Net.Http","System.Xml","System.Xml.Linq") | ForEach-Object { "/reference:$fx\$_.dll" }
     $refs += @("WindowsBase","PresentationCore","PresentationFramework","UIAutomationClient","UIAutomationTypes") | ForEach-Object { "/reference:$fx\WPF\$_.dll" }
-    $sources = @("App.cs","Computer.cs","Engine.cs","Planner.cs","Run.cs","Auto.cs","DesktopGlow.cs",
+    $sources = @("App.cs","Computer.cs","WindowsApps.cs","TaskWindows.cs","Engine.cs","Planner.cs","Run.cs","Auto.cs","DesktopGlow.cs",
         "Bar.cs","Session.cs","Guide.cs","Watch.cs","Wake.cs","Project.cs","LocalSpeech.cs","Dictation.cs","SpeechFlow.cs","TaskRoute.cs")
     $refs += "/reference:$fx\System.IO.Compression.dll"
     if ($SpeechDirectory) {

@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -18,18 +20,63 @@ namespace Skyfall {
 // All agent cursor writes share this lock so they cannot be mistaken for human movement.
 sealed class PointerLease {
     readonly object gate=new object();
+    enum State { Off, Active, Thinking, Review, Returning }
+    State state;
     Pixel anchor;
-    bool armed;
+    readonly Func<Pixel> position;
+    bool drifted;
+    long quietSince;
+    internal const int QuietMs=320;
+    internal PointerLease():this(()=>System.Windows.Forms.Cursor.Position){}
+    internal PointerLease(Func<Pixel> read){position=read;}
     internal static bool Displaced(Pixel start,Pixel now){
         long x=(long)now.X-start.X,y=(long)now.Y-start.Y;
         return x*x+y*y>12*12;
     }
-    internal void Arm(){lock(gate){anchor=System.Windows.Forms.Cursor.Position;armed=true;}}
-    internal void Suspend(){lock(gate)armed=false;}
-    internal bool Moved{get{lock(gate)return armed&&Displaced(anchor,System.Windows.Forms.Cursor.Position);}}
+    internal void Arm(){lock(gate){anchor=position();drifted=false;state=State.Active;}}
+    internal void Suspend(){lock(gate)state=State.Off;}
+    // A review may be the very next thing the planner returns. A person reaching for
+    // it early must not lose their task. Unreviewed input still requires an intact lease.
+    internal void Think(){lock(gate){
+        if(state!=State.Active&&state!=State.Thinking)throw new InvalidOperationException("Control is paused.");
+        state=State.Thinking;
+    }}
+    internal void Act(){lock(gate){
+        if(state==State.Thinking)state=State.Active;
+        Guard();
+    }}
+    internal void Review(){lock(gate){state=State.Review;drifted=false;}}
+    internal bool Waiting{get{lock(gate)return state==State.Review||state==State.Returning;}}
+    internal bool ReviewNeeded{get{lock(gate){
+        if(state!=State.Thinking)return false;
+        drifted|=Displaced(anchor,position());
+        return drifted;
+    }}}
+    internal void Return(){lock(gate){
+        if(state!=State.Review)throw new InvalidOperationException("This review has ended.");
+        state=State.Returning;quietSince=-1;
+    }}
+    // No desktop input while the user owns the pointer, even in a delayed worker.
+    // The new origin is the final resting point, never the pre-review cursor location.
+    internal bool Settle(long ms,bool held){lock(gate){
+        if(state!=State.Returning)return false;
+        var here=position();
+        if(held){quietSince=-1;return false;}
+        if(quietSince<0||here!=anchor){anchor=here;quietSince=ms;return false;}
+        if(ms-quietSince<QuietMs)return false;
+        state=State.Active;drifted=false;return true;
+    }}
+    internal bool Moved{get{lock(gate){
+        if(state!=State.Active&&state!=State.Thinking)return false;
+        drifted|=Displaced(anchor,position());
+        return state==State.Active&&drifted;
+    }}}
+    void Guard(){
+        if(state!=State.Active)throw new InvalidOperationException("Control is paused. No input sent.");
+        if(Moved)throw new InvalidOperationException("You moved the pointer. Skyfall stopped before the next action.");
+    }
     internal void Check(CancellationToken ct){
-        ct.ThrowIfCancellationRequested();
-        if(Moved)throw new InvalidOperationException("You moved the pointer. Skyfall stopped.");
+        lock(gate){ct.ThrowIfCancellationRequested();Guard();}
     }
     internal void Move(Pixel p,CancellationToken ct){
         lock(gate){
@@ -57,10 +104,16 @@ sealed class DesktopGlow : IDisposable {
     Bounds monitor;
     IntPtr target,expected;
     string label;
-    bool waiting,ended;
+    bool ended;
+    bool earlyReview;
     TextBlock caption;
     internal readonly PointerLease Pointer=new PointerLease();
     internal bool Yielded{get;private set;}
+    internal string StopReason{get;private set;}
+#if TEST
+    Pixel reviewStart;
+    bool crossed;
+#endif
     internal DesktopGlow(Window app,IntPtr host,string chord,Action onTakeBack){
         owner=host;shortcut=chord;takeBack=onTakeBack;
         scale=PresentationSource.FromVisual(app).CompositionTarget.TransformToDevice.M11;
@@ -165,17 +218,17 @@ sealed class DesktopGlow : IDisposable {
     }
     internal void Begin(){
         target=owner;monitor=Screen.FromHandle(owner).Bounds;label="Choosing an app";
-        Show(false);Pointer.Arm();expected=owner;pulse.Start();
+        Show(false);Pointer.Arm();Pointer.Think();expected=owner;pulse.Start();
 #if TEST
         if(LiveChecks.Interrupt)System.IO.File.AppendAllText("interruption-check.txt","Visible: "+Array.TrueForAll(strips,w=>w.IsVisible)+"; passive: "+Passive()+"\n");
         if(LiveChecks.Restricted)System.IO.File.AppendAllText("indicator-check.txt","Started: "+Passive()+" (all four edges click-through, nonactivating, layered); foreground intact: "+(Computer.GetForegroundWindow()==owner)+"\n");
 #endif
     }
-    internal void Phase(IntPtr window,string text,bool watchFocus){
+    internal void Phase(IntPtr window,string text,bool watchFocus,bool planning=false){
         if(ended)return;
+        if(planning)Pointer.Think();else Pointer.Act();
         target=window==IntPtr.Zero?owner:window;label=text;
         expected=watchFocus?target:IntPtr.Zero;
-        if(waiting){waiting=false;Pointer.Arm();Show(false);}
         var r=Screen.FromHandle(target).Bounds;if(r!=monitor){monitor=r;Place();}
         caption.Text=label;
 #if TEST
@@ -184,24 +237,57 @@ sealed class DesktopGlow : IDisposable {
     }
     internal void Review(){
         if(ended)return;
-        waiting=true;Pointer.Suspend();expected=IntPtr.Zero;label="Waiting for your review";
+        Pointer.Review();earlyReview=false;expected=IntPtr.Zero;label="Paused · mouse is yours";
         target=owner;monitor=Screen.FromHandle(owner).Bounds;Show(true);
 #if TEST
+        if(LiveChecks.Restricted){reviewStart=System.Windows.Forms.Cursor.Position;crossed=false;}
         if(LiveChecks.Restricted)System.IO.File.AppendAllText("indicator-check.txt","Waiting for review; passive: "+Passive()+"\n");
+#endif
+    }
+    internal async Task Resume(CancellationToken token){
+        token.ThrowIfCancellationRequested();
+#if TEST
+        if(LiveChecks.Restricted)System.IO.File.AppendAllText("indicator-check.txt","Moved beyond threshold before approval: "+(crossed||PointerLease.Displaced(reviewStart,System.Windows.Forms.Cursor.Position))+"\n");
+#endif
+        Pointer.Return();caption.Text="Waiting for the mouse";
+        await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+        var elapsed=Stopwatch.StartNew();
+        while(true){
+            token.ThrowIfCancellationRequested();
+            if(ended||Computer.GetForegroundWindow()!=owner)
+                throw new InvalidOperationException("Focus left Skyfall during review. No further input sent.");
+            if(elapsed.ElapsedMilliseconds>10000)
+                throw new InvalidOperationException("The mouse or keyboard was still in use. No further input sent.");
+            if(Pointer.Settle(elapsed.ElapsedMilliseconds,Computer.InputHeld()))break;
+            await Task.Delay(25,token);
+        }
+        expected=owner;label="Resuming";Show(false);
+#if TEST
+        if(LiveChecks.Restricted)System.IO.File.AppendAllText("indicator-check.txt","Review returned after "+elapsed.ElapsedMilliseconds+" ms of handoff; foreground intact: "+(Computer.GetForegroundWindow()==owner)+"\n");
 #endif
     }
     void Tick(object sender,EventArgs e){
         if(ended)return;
         try{
             var fg=Computer.GetForegroundWindow();
-            if(!waiting&&(Pointer.Moved||(expected!=IntPtr.Zero&&fg!=expected))){
+#if TEST
+            if(LiveChecks.Restricted&&Pointer.Waiting&&!crossed&&PointerLease.Displaced(reviewStart,System.Windows.Forms.Cursor.Position)){
+                crossed=true;System.IO.File.AppendAllText("indicator-check.txt","Observed movement while paused\n");
+            }
+#endif
+            bool moved=Pointer.Moved;
+            if(!earlyReview&&Pointer.ReviewNeeded){
+                earlyReview=true;label="Paused · checking next step";Show(true);
+            }
+            if(!Pointer.Waiting&&(moved||(expected!=IntPtr.Zero&&fg!=expected))){
 #if TEST
                 if(LiveChecks.Interrupt)System.IO.File.AppendAllText("interruption-check.txt","Pointer takeover: "+Pointer.Moved+"; focus changed: "+(fg!=expected)+"\n");
 #endif
+                StopReason=moved?"You moved the pointer. Skyfall stopped. Check the last action.":"A different window came forward. Skyfall stopped before continuing.";
                 Yielded=true;takeBack();return;
             }
             var r=Screen.FromHandle(target).Bounds;if(r!=monitor){monitor=r;Place();}
-        }catch{Yielded=true;takeBack();}
+        }catch{StopReason="Skyfall couldn’t maintain the control indicator. Control stopped.";Yielded=true;takeBack();}
     }
     public void Dispose(){
         if(ended)return;
@@ -217,7 +303,7 @@ sealed class DesktopGlow : IDisposable {
         var grid=new Grid();
         for(int i=0;i<4;i++){
             TextBlock t;
-            grid.Children.Add(Strip(i,paused,paused?"Waiting for your review":"Step 2  ·  Checking Skyfall Lab","Ctrl + Alt + S",out t));
+            grid.Children.Add(Strip(i,paused,paused?"Paused · mouse is yours":"Step 2  ·  Checking Skyfall Lab","Ctrl + Alt + S",out t));
         }
         return grid;
     }

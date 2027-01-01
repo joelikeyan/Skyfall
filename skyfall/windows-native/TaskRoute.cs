@@ -18,6 +18,14 @@ sealed partial class FastPlan {
     }
     Route route;
     internal bool VerifyingField{get{return route!=null&&route.Typing;}}
+    internal bool VerifiedNumber(Frame source,Target destination,string value,string request){
+        return route!=null&&route.Intent=="arithmetic_and_copy"&&route.Switching&&!route.Typing&&
+            route.Goal==request&&Named(request,route.Field)&&Named(request,destination.App)&&
+            source!=null&&source.Active&&ActionPolicy.Calculator(source.Window)&&
+            !ExpectsResult&&Batches==1&&value==route.Value&&ReadDisplay(source)==value&&
+            Regex.IsMatch(value??"", @"^-?[0-9]{1,12}$")&&SameTarget(route.Destination,destination)&&
+            ActionPolicy.LocalPanel(destination,destination.Title);
+    }
     static bool SameTarget(Target a,Target b){
         return a!=null&&b!=null&&a.Handle!=IntPtr.Zero&&a.Handle==b.Handle&&a.Pid==b.Pid&&a.App==b.App&&
             a.ContentHandle==b.ContentHandle&&a.ContentPid==b.ContentPid&&a.Title==b.Title;
@@ -114,7 +122,7 @@ sealed partial class FastPlan {
         if(destination==null||Computer.RunningCopies(apps,destination.App)!=1)
             return Pause("The result is "+value+". Choose the destination window again.");
         plan.Value=value;plan.Switching=true;
-        // This proposal still goes through the standard window and carried-value review.
+        // Run verifies the number, both windows and the original request again.
         return Step.Decode(Engine.Stringify(new{action="switch",id=apps.IndexOf(destination)+1,text=value}),f,apps);
     }
 }

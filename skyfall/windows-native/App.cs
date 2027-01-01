@@ -22,7 +22,7 @@ using System.Speech.Synthesis;
 using Microsoft.Win32;
 using Map=System.Collections.Generic.Dictionary<string, object>;
 [assembly:AssemblyTitle("Skyfall for Windows")]
-[assembly:AssemblyVersion("0.9.1.0")]
+[assembly:AssemblyVersion("0.9.2.0")]
 namespace Skyfall {
 partial class App {
     internal Window win;
@@ -58,6 +58,7 @@ partial class App {
 #if TEST
             if(args.Contains("--performance"))return PerformanceTests.Run();
             if(args.Contains("--routes"))return RouteTests.Run();
+            if(args.Contains("--catalog"))return LiveChecks.CheckLaunchers();
             if(args.Contains("--conversation-speech"))return LiveChecks.LocalRecognition(true);
             if(args.Contains("--plan"))return Tests.Plan();
             if(args.Contains("--fast"))return Tests.Plan(true);
@@ -89,11 +90,14 @@ partial class App {
 #if TEST
             if(args.Contains("--layout"))return instance.Layout();
             if(Assembly.GetExecutingAssembly().GetName().Name=="SkyfallStopLab")instance.PrepareStopCheck();
+            if(Assembly.GetExecutingAssembly().GetName().Name=="SkyfallLaunchLab")instance.PrepareLaunchCheck();
             if(Assembly.GetExecutingAssembly().GetName().Name=="SkyfallVoiceLab")instance.PrepareVoiceCheck();
             LiveChecks.SpokenLab=Assembly.GetExecutingAssembly().GetName().Name=="SkyfallSpokenLab";
             LiveChecks.WatchOnly=Assembly.GetExecutingAssembly().GetName().Name=="SkyfallWatchLab";
             LiveChecks.GuideOnly=LiveChecks.WatchOnly||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallGuideLab";
-            LiveChecks.PageOnly=LiveChecks.GuideOnly||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallPageLab";
+            LiveChecks.ReviewLab=Assembly.GetExecutingAssembly().GetName().Name=="SkyfallReviewLab";
+            LiveChecks.ReachLab=Assembly.GetExecutingAssembly().GetName().Name=="SkyfallReachLab";
+            LiveChecks.PageOnly=LiveChecks.GuideOnly||LiveChecks.ReviewLab||LiveChecks.ReachLab||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallPageLab";
             if(args.Contains("--desktop")||LiveChecks.PageOnly||LiveChecks.SpokenLab||Assembly.GetExecutingAssembly().GetName().Name=="SkyfallControlLab"){
                 Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
                 instance.PrepareLiveChecks();
@@ -196,7 +200,13 @@ partial class App {
                 e.Handled=true;if(!Busy&&!hearing)await Send();
             }
         };
-        win.PreviewKeyDown+=(o,e)=>{if(e.Key==Key.Escape){Stop();e.Handled=true;}};
+        win.PreviewKeyDown+=(o,e)=>{
+            if(e.Key==Key.Escape){Stop();e.Handled=true;}
+            else if(e.Key==Key.Enter&&Keyboard.Modifiers==ModifierKeys.Control&&control!=null&&decision!=null&&
+                win.IsActive&&B("Accept").IsVisible&&B("Accept").IsEnabled&&!UI<Border>("Zoom").IsVisible){
+                e.Handled=true;if(!e.IsRepeat)Decide(true);
+            }
+        };
         win.Deactivated+=(o,e)=>{
             if(closing||mode!="Talk")return;
             interruptForVoice=resumeLive=false;
@@ -297,7 +307,7 @@ partial class App {
         if(Busy||hearing)return;
         if(!hotkey){SetStatus("Auto is unavailable because both stop shortcuts are in use.");return;}
         preferAuto=!preferAuto;Footer();SavePrefs();RefreshBar();
-        SetStatus(Auto?"Auto handles routine steps. Review new windows, overwrites, submissions and uncertain clicks.":"Review every step before Skyfall uses your computer.");
+        SetStatus(Auto?"Auto handles named apps and routine steps. Move freely when the border is amber.":"Review every step before Skyfall uses your computer.");
     }
     void SetStatus(string message){if(!closing){lastState=L("Status").Text=message??"";BarMessage();}}
     void ClosePreview(){Show("Zoom",false);UI<Image>("Zoomed").Source=null;}
@@ -346,7 +356,7 @@ partial class App {
             }
         });
         Item(m,"About & privacy",()=>MessageBox.Show(win,
-            "Skyfall   ·   Windows 0.9.1\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
+            "Skyfall   ·   Windows 0.9.2\n\nOllama: 127.0.0.1:11434\nModel: "+Engine.Model+
             "\n\nConversations and the session log stay in memory. Saved preferences, prompts and optional request history are plain text in SkyfallWindows. OpenCode can store requests, editor text and related files separately. Its external tools are disabled by configuration.\n\nComputer sends app names and the chosen window’s visible contents to your local model. Guide and Watch use the selected window. Close sensitive content first. Esc stops work in Skyfall. Previous actions remain in effect.","Skyfall"));
         m.IsOpen=true;
     }

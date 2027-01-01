@@ -1,8 +1,33 @@
-# Windows 0.9.1 verification
+# Windows 0.9.2 verification
 
-Tested on one unlocked x64 Windows desktop with the local Ollama preset `skyfall-qwen3vl-iq4:latest` (Qwen3 VL 8B). The live tests used the shipping control loop with a test-only window list restricted to a disposable form and Windows Calculator. The release omits the harness. Images in [docs](docs/) are rendered fixtures.
+These are supervised observations on one unlocked x64 Windows desktop with local Ollama and `skyfall-qwen3vl-iq4:latest` (Qwen3 VL 8B). The input tests used the production control loop in a test build with a restricted window list. The release excludes the harness. The images in [docs](docs/) show generated examples.
 
-## Timing comparison
+## Approval and control checks in 0.9.2
+
+| Scenario | Observed result |
+| --- | --- |
+| Reach before the prompt | In Auto, the test held the planner open while the pointer moved over a blank area of the disposable card. Skyfall paused before input. The pointer moved again during review. One approval resumed the task after 369 ms. Next changed LAKE 74 to OCEAN 26 and the task ended there. |
+| Move to both approval buttons | In Review, the pointer crossed the 12-pixel threshold before each approval. Next and Finish both ran. Skyfall reported COMPLETE 58. Two steps, two reviews, no takeover. The observed handoffs took 350 and 324 ms. |
+| Hover change and keyboard | An earlier test with Ctrl + Enter exposed an extra recheck when the button lost its highlight. Cancel sent no Finish click. The corrected build accepts a uniform hover tint clearing on a verified native button. Geometry, caption, focus or surrounding changes still invalidate that exception. |
+| Calculate and enter a number | Skyfall opened Calculator, multiplied 6 by 7, switched to the named local form and entered 42 in the empty Notes field. The display and field both showed 42. Eight steps, zero reviews, one model plan per run. The two runs took 10.3 s and 14.8 s. |
+| Follow-up on the same card | Next ran automatically. Only Finish needed approval and movement during review did not interrupt it. The card reached COMPLETE 58. Qwen initially mixed the Notes value 42 into its final answer. The repeat after the fix used Ctrl + Enter after another pointer movement. It reported COMPLETE 58 and left Notes at 42. The handoff took 351 ms. |
+| App selection | “Please open Paint” used the registered Windows packaged app and verified the foreground process in 3.7 s with zero reviews. The local catalog recognized Xbox. Synthetic tests covered an old Explorer preview, a browser titled Xbox, absent and ambiguous Xbox matches, and install or purchase controls. Xbox itself was never opened and no game was installed. |
+| Stop | On separate input-free runs, active pointer takeover and the registered backup stop chord each removed all four edges. The existing copy held the primary shortcut during these tests. |
+| Regressions | 124 input and routing checks, 70 interface and speech checks and 34 local model route checks passed. Both Fast and Detailed planners were exercised against generated screens. These counts exclude live supervision. |
+
+![Amber means you can move the pointer and approve](docs/GlowReview.png)
+
+### Design references
+
+- [Freefall’s session loop](https://github.com/colonelpanic8/freefall/blob/cb284a88fc5c57250c62a48f1bab03c9db11e91e/src/session.rs#L1551-L1576) releases inputs for confirmation. Its [takeover guard](https://github.com/colonelpanic8/freefall/blob/cb284a88fc5c57250c62a48f1bab03c9db11e91e/src/backend/takeover.rs#L88-L107) waits for local activity to settle before accepting more work. Skyfall uses its own polling and cancellation logic with a 320 ms quiet period.
+- [Buddy’s per-app controls](https://github.com/ghorbelhamdi/buddy-android/blob/18731f63598cdef629fd02f7fc4c6453637a2c76/app/src/main/java/app/buddy/assistant/AppPermissionsActivity.java#L27-L28) distinguish app choices and button rules. [Buddy’s guide](https://github.com/ghorbelhamdi/buddy-android/blob/18731f63598cdef629fd02f7fc4c6453637a2c76/docs/GUIDE.md#L109) describes its interactive review.
+- [OpenAI’s desktop Computer Use guide](https://learn.chatgpt.com/docs/computer-use#permissions-and-approvals) describes foreground operation on Windows, per-app approvals and separate sensitive-action checks. [OpenAI’s computer-use developer guide](https://developers.openai.com/api/docs/guides/tools-computer-use) describes the action and observation loop. Skyfall uses local Qwen and its own Windows driver. No access to a private OpenAI implementation is assumed.
+
+## Earlier Windows 0.9.0 and 0.9.1 measurements
+
+The following historical results predate the new handoff logic. The previous eight-step Calculator tests required one review.
+
+### Timing comparison
 
 | Task | Windows 0.9.0 | Windows 0.9.1 | Measurement |
 | --- | ---: | ---: | --- |
@@ -17,7 +42,7 @@ The audio clock starts at model request and stops when Windows speech synthesis 
 
 For the real desktop test, both runs started with Calculator closed. Skyfall opened it, multiplied 6 by 7, switched to the test form, clicked the blank Notes field, typed 42 and checked the field. The original took 34.0 s including 7.2 s waiting for review, with nine planning decisions. The update took 16.6 s including 6.6 s waiting, with one model plan. Another updated trial took 9.9 s excluding review. Each run paused once to confirm the destination and value. Only short eligible calculations and uniquely identified fields can use this shortcut. Other tasks can still require several model requests.
 
-## What was checked
+### What was checked in 0.9.1
 
 | Check | Observed result |
 | --- | --- |
@@ -31,8 +56,6 @@ For the real desktop test, both runs started with Calculator closed. Skyfall ope
 | Stop | Pointer takeover and Ctrl + Alt + S each closed all four edges of the control border on separate input-free runs. |
 | Visual planning | Both fast and detailed synthetic tests selected the right mock app, completed a workflow at COMPLETE 58, stopped at OCEAN 26 for a limited goal and proposed Blue lake for Notes. Guide identified LAKE 74 and Next. Watch waited, then recognized OCEAN 26. |
 
-![Review pauses task input](docs/GlowReview.png)
-
 The prior 0.9.0 checks also covered live Guide marks, preview refresh, Watch, a two-second microphone level check and local OpenCode proposals. See [the earlier verification notes](https://github.com/joelikeyan/Skyfall/blob/6c9c93c974bb584de0a64320b531d62a9d54b1ca/skyfall/windows-native/TESTING.md). The new audio trials used synthetic input and in-memory output. Human speech, echo handling, playback quality, mixed-DPI monitors, arbitrary Windows programs and a side-by-side Freefall session remain unmeasured.
 
 ## Reproduction
@@ -41,7 +64,8 @@ From the Windows source folder, use `.\Build.ps1 -Tests -Name SkyfallQA`. Add `-
 
 | Flag | Purpose |
 | --- | --- |
-| `--bar-tests`, `--policy` | Synthetic state and input checks. |
+| `--bar-tests`, `--policy` | Synthetic state, review, handoff, stale target, permission and app selection checks. |
+| `--catalog` | Check which supported launchers are present without opening them. |
 | `--routes`, `--performance` | Fast-route tests and timing harness. Performance reports individual samples for this build in a text file beside the other test logs. Use the bundled speech build to include recognition samples. |
 | `--check`, `--layout` | Load the UI, check local model availability and optionally render the fixtures. Only `--check` is also in the ordinary build. |
 | `--fast`, `--plan`, `--guide`, `--watch` | Local vision checks against generated screens. No desktop control. |
@@ -49,7 +73,9 @@ From the Windows source folder, use `.\Build.ps1 -Tests -Name SkyfallQA`. Add `-
 | `--meter-only` | Opens the default microphone for a two-second level test only. |
 | `--services`, `--code-tests` | Synthetic prompts, offline dictation and local Ollama. Services exercises OpenCode, which must already be installed. The code test reports a skip when OpenCode is absent. |
 
-For supervised tests build with `-Tests -Name SkyfallControlLab`, `SkyfallPageLab`, `SkyfallGuideLab`, `SkyfallWatchLab`, `SkyfallStopLab`, `SkyfallVoiceLab` or `SkyfallSpokenLab`. Launch just one at a time. For control, start with Calculator closed and use only the disposable form. For Page, Guide and Watch, select the test form with Ctrl + Alt + Space before sending the draft. In Watch, advance the page yourself. StopLab waits for interruption without sending input. VoiceLab routes two synthetic turns through Chat and in-memory speech synthesis when **Talk live** is clicked. SpokenLab sends the generated Calculator request through the Computer mic control and can open the real Calculator. Close any personal Calculator windows first.
+For the supervised review tests, build with `-Tests -Name SkyfallReviewLab` or `-Tests -Name SkyfallReachLab`. Both use a disposable card that the test selects for you. ReviewLab requests approval for Next and Finish. Move the pointer across the window before each decision. ReachLab leaves up to 45 seconds to move the pointer on an inert part of the card while planning. Verify that Next waits for review, then ends at OCEAN 26. The diagnostic file records threshold crossings and elapsed time without pointer coordinates. `SkyfallLaunchLab` offers only Paint and can open the real app. Close the test window when done.
+
+For other supervised tests build with `-Tests -Name SkyfallControlLab`, `SkyfallPageLab`, `SkyfallGuideLab`, `SkyfallWatchLab`, `SkyfallStopLab`, `SkyfallVoiceLab` or `SkyfallSpokenLab`. Launch just one at a time. For control, start with Calculator closed and use only the disposable form. For Page, Guide and Watch, select the test form with Ctrl + Alt + Space before sending the draft. In Watch, advance the page yourself. StopLab waits for interruption without sending input. VoiceLab routes two synthetic turns through Chat and in-memory speech synthesis when **Talk live** is clicked. SpokenLab sends the generated Calculator request through the Computer mic control and can open the real Calculator. Close any personal Calculator windows first.
 
 ## Limits
 

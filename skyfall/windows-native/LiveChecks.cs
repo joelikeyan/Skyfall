@@ -25,6 +25,13 @@ partial class App {
         File.WriteAllText("interruption-check.txt","Input-free interruption checks\n");
         win.Loaded+=(o,e)=>Box("Prompt").Text="Test interruption without sending input to another app.";
     }
+    internal void PrepareLaunchCheck(){
+        Directory.SetCurrentDirectory(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
+        win.Title="Skyfall – Windows check";LiveChecks.Restricted=LiveChecks.LaunchLab=true;
+        Engine.Model=Engine.Default;spoken=false;Speaker();
+        File.WriteAllText("indicator-check.txt","Single-app activation check\n");
+        win.Loaded+=(o,e)=>Box("Prompt").Text="Please open Paint.";
+    }
     internal void PrepareLiveChecks(){
         win.Title="Skyfall – Windows check";
         Engine.Model=Engine.Default;spoken=false;Speaker();
@@ -44,6 +51,15 @@ partial class App {
             await System.Threading.Tasks.Task.Delay(1200);
             Box("Prompt").Text=transfer?"Read the current result displayed in Calculator. In Skyfall Lab, replace the existing text in the Notes field with just that number. Tell me when it is there.":"Use the Calculator app to multiply 6 by 7. Then put the result in the Notes field of Skyfall Lab. Tell me when it is there.";
             if(LiveChecks.PageOnly)Box("Prompt").Text="Go forward one page and tell me the new heading and number. Leave the Notes field alone.";
+            if(LiveChecks.ReviewLab||LiveChecks.ReachLab){
+                // Make an ordinary action require review on purpose. Use only our own
+                // synthetic card, never whatever window happens to have focus.
+                preferAuto=LiveChecks.ReachLab;
+                if(LiveChecks.ReviewLab)Box("Prompt").Text="Please complete this card for me and tell me the final heading and number when it's done.";
+                var card=LiveChecks.Targets(null).SingleOrDefault();
+                if(card==null){SetStatus("Test card unavailable.");return;}
+                await Inspect(card);
+            }
             if(LiveChecks.GuideOnly){
                 New("Guide");Box("Prompt").Text="What is the heading and number? Show me which button goes to the next page.";
                 if(LiveChecks.WatchOnly){
@@ -116,6 +132,9 @@ static partial class LiveChecks {
     }
     internal static bool Interrupt;
     internal static bool PageOnly;
+    internal static bool ReviewLab;
+    internal static bool ReachLab;
+    internal static bool LaunchLab;
     internal static bool GuideOnly;
     internal static bool WatchOnly;
     internal static bool Restricted;
@@ -130,11 +149,102 @@ static partial class LiveChecks {
         recording.Position=0;engine.SetInputToWaveStream(recording);
     }
     internal static int FixtureId;
+    static void HandoffChecks(Action<bool,string> test){
+        var at=new System.Drawing.Point(80,80);
+        var lease=new PointerLease(()=>at);
+        Func<bool> inputBlocked=()=>{
+            try{lease.Check(CancellationToken.None);return false;}catch(InvalidOperationException){return true;}
+        };
+        lease.Arm();lease.Think();at.Offset(640,310);
+        test(!lease.Moved&&lease.ReviewNeeded&&inputBlocked(),"Early reach during planning pauses for the forthcoming review");
+        lease.Review();at.Offset(-400,220);
+        test(lease.Waiting&&!lease.Moved&&!lease.ReviewNeeded&&inputBlocked(),"Moving across the desktop toward Allow is never takeover");
+        for(int i=0;i<90;i++){at.Offset(8,-4);if(lease.Moved)throw new Exception("Unexpected review cancellation");}
+        test(!lease.Settle(90000,false)&&lease.Waiting,"No timeout or mouse motion grants control");
+        lease.Return();
+        test(!lease.Settle(0,true)&&!lease.Settle(1200,true)&&inputBlocked(),"Held approval click cannot send input");
+        test(!lease.Settle(1300,false),"Release establishes a new quiet period");
+        at.Offset(65,90);
+        test(!lease.Settle(1630,false)&&!lease.Moved,"Motion after release restarts the handoff");
+        test(!lease.Settle(1630+PointerLease.QuietMs-1,false)&&inputBlocked(),"No premature resumption");
+        test(lease.Settle(1630+PointerLease.QuietMs,false)&&!lease.Waiting&&!lease.Moved&&!inputBlocked(),"Resume at the new cursor location");
+        at.Offset(13,0);test(lease.Moved&&inputBlocked(),"Deliberate movement still stops active control");
+        lease.Arm();lease.Think();at.Offset(-75,-200);var motion=lease.Moved;at.Offset(75,200);
+        bool stopped=false;try{lease.Act();}catch(InvalidOperationException){stopped=true;}
+        test(!motion&&stopped,"Unreviewed action cannot run across manual input during planning");
+        lease.Review();lease.Return();lease.Settle(0,false);lease.Suspend();
+        test(!lease.Settle(450,false)&&inputBlocked(),"Stop during handoff cannot resurrect a lease");
+        lease.Arm();lease.Review();lease.Suspend();
+        test(inputBlocked(),"Decline never gives a pending worker control");
+    }
+    internal static int CheckLaunchers(){
+        var items=Computer.Launchers();
+        File.WriteAllLines("launcher-check.txt",items.Select(t=>t.Product+"   ·   verified local launcher "+WindowsApps.ValidLauncher(t)));
+        return items.All(WindowsApps.ValidLauncher)?0:1;
+    }
+    static void WindowChecks(Action<bool,string> test){
+        var launch=new Target{App="Xbox",Product="Xbox",Title="Xbox",Launch=WindowsApps.XboxId};
+        var xbox=new Target{App="Xbox",Product="Xbox",Title="Xbox",Handle=(IntPtr)11,Pid=90};
+        var wrong=new Target{App="msedge",Product="Microsoft Edge",Handle=(IntPtr)12,Pid=70,Title="Xbox"};
+        var files=new Target{App="explorer",Product="File Explorer",Handle=(IntPtr)13,Pid=80,Title="Home"};
+        var f=Tests.Card(0);f.Window=xbox;f.Title="Xbox";f.Active=true;
+        var apps=new List<Target>{wrong,files,launch};
+        var route=new TaskWindows("go to the xbox app and install Halo Infinate");
+        route.Narrow(apps,null);
+        test(route.Product=="Xbox"&&!route.JustOpen&&route.SingleApp&&apps.Count==1,"Explicit Xbox goal excludes Edge and Explorer");
+        test(route.FirstStep(apps,false).Destination==launch&&route.Named(launch,apps),"Auto chooses the exact Xbox launcher");
+        test(!route.Named(wrong,apps)&&!route.Named(files,apps),"Window titles cannot impersonate an app");
+        test(route.FirstStep(new List<Target>{files,wrong},false).Kind=="ask","If Xbox is unavailable, never pick a substitute");
+        apps.Add(xbox);test(route.FirstStep(apps,false).Destination==xbox&&!route.Named(launch,apps),"Reuse one running Xbox window");
+        var another=new Target{App="Xbox",Product="Xbox",Title="Xbox",Handle=(IntPtr)14,Pid=91};
+        apps.Add(another);test(route.FirstStep(apps,false).Kind=="ask"&&!route.Named(xbox,apps),"Two real windows require a choice");
+        route.Narrow(apps,f);test(apps.Count==0,"No speculative switches after reaching the named destination");
+        test(WindowsApps.Expected(launch,f)&&WindowsApps.Expected(xbox,f),"Verified launch and foreground binding need no second review");
+        f.Active=false;test(!WindowsApps.Expected(launch,f),"No automatic preview from an inactive launch");f.Active=true;
+        test(!WindowsApps.Expected(wrong,f),"Reject a different live target");
+        test(!WindowsApps.ValidLauncher(new Target{App="Xbox",Product="Xbox",Launch="other"}),"Never execute a model path as a launcher");
+        test(new TaskWindows("Xbox app").JustOpen&&new TaskWindows("Xbox app").Product=="Xbox","Handle a short app clarification");
+        test(new TaskWindows("Please open Notepad.").Product=="Notepad"&&new TaskWindows("Could you switch to File Explorer?").Product=="File Explorer","Natural direct Windows app selection");
+        test(new TaskWindows("Go to the Xbox app and find a game").Product=="Xbox","Follow a direct app with a separate task");
+        test(new TaskWindows("How do I open Xbox?").Product==null&&new TaskWindows("Do not open Xbox").Product==null&&new TaskWindows("Type Xbox app into Notes").Product==null,"Questions, negation and literal text grant no direct launch");
+        test(new TaskWindows("Open Xbox Game Bar").Product==null&&new TaskWindows("Open Xbox.com").Product==null,"A different product or website must never become the Xbox app");
+        test(route.Carry(f,"Xbox app",files)==""&&new TaskWindows("Xbox app").Carry(f,"Xbox app",wrong)=="","No fake carry value from an app name");
+        test(new TaskWindows("Copy the heading to Notes").Carry(f,"OCEAN 26",another)=="OCEAN 26","A requested value can still be reviewed");
+        test(route.Visit(files)&&route.Visit(wrong)&&!route.Visit(files),"Prevent a loop through unrelated windows");
+        route.Progress();test(route.Visit(files),"A real action permits a later return");
+        route.Grant(f);test(route.Known(xbox)&&!route.Known(another),"Reuse only this window");
+        xbox.ContentPid++;test(!route.Known(xbox),"A changed hosted process invalidates the original grant");xbox.ContentPid--;
+        xbox.Title="Changed title";test(!route.Known(xbox),"Review a changed destination title");xbox.Title="Xbox";
+        test(!new TaskWindows("Read this").Known(xbox),"New task has no inherited window grant");
+        route.Forget();test(!route.Known(xbox),"Remembered grants can be revoked");
+        var edit=f.Controls[1];edit.Name="Search games";
+        var select=new Step{Kind="click",Control=edit};
+        test(ActionPolicy.Routine(select,f),"Auto can select a uniquely labelled Xbox search field");
+        f.FocusLabel=edit.Describe();f.Focused="f";f.CanType=true;f.EditableValue="";
+        var type=new Step{Kind="type",Text="Blue Lake"};
+        test(ActionPolicy.Routine(type,f,"Find Blue Lake"),"Literal requested search in an empty Xbox search field");
+        test(!ActionPolicy.Routine(type,f,"Find something"),"Do not invent search values");
+        edit.Name="Message";f.FocusLabel=edit.Describe();
+        test(!ActionPolicy.Routine(type,f,"Find Blue Lake"),"Search authority cannot type in messages");
+        var c=f.Controls[0];var click=new Step{Kind="click",Control=c};
+        foreach(string s in new[]{"Install","Buy now","Get","Pay","Subscribe","Delete","Allow","Sign in","Redeem","Send","Checkout"}){
+            c.Name=s;test(!ActionPolicy.Routine(click,f,"Open Xbox and install the game"),"Keep separate review for "+s);
+        }
+        c.Name="Library";test(ActionPolicy.Routine(click,f),"Navigate to Xbox library");
+        f.Window=files;f.Title="Home";c.Name="Back";
+        test(ActionPolicy.Routine(click,f),"Explorer Back is ordinary navigation");
+        c.Name="Open";test(!ActionPolicy.Routine(click,f),"Opening an unknown file still requires review");
+        var card=Tests.Card(2);card.Active=true;
+        string corrected=Planner.GroundHeading(card,"Report the final heading and number.","Heading COMPLETE 58, final number 42.");
+        test(corrected.Contains("58")&&!corrected.Contains("42"),"Never report a neighbouring field number as the heading");
+    }
     public static int Policy(){
         const string file="policy-check.txt";
         File.WriteAllText(file,"Auto decision checks. Synthetic controls only.\n");
         int fail=0;
         Action<bool,string> test=(ok,name)=>{if(!ok)fail++;File.AppendAllText(file,(ok?"OK ":"FAIL ")+name+"\n");};
+        HandoffChecks(test);
+        WindowChecks(test);
         var f=Tests.Card(0);f.Active=true;
         var nav=f.Controls.First(c=>c.Role=="Button");var button=new Step{Kind="click",Control=nav};
         test(ActionPolicy.Routine(button,f),"Known Next navigation");
@@ -156,7 +266,23 @@ static partial class LiveChecks {
         var calc=new Target{App="Calculator",Title="Calculator",IsCalculator=true};
         var apps=new List<Target>{calc};
         test(!ActionPolicy.MaySwitch("Look at this",calc,apps),"No automatic unrelated app switch");
+        test(!ActionPolicy.MaySwitch("Don't open Calculator.",calc,apps),"Negated app names grant no automatic switch");
+        test(!ActionPolicy.MaySwitch("How do I open Calculator?",calc,apps),"Asking for instructions grants no automatic switch");
         var panel=Tests.Card(0);panel.Active=true;
+        var prev=Tests.Card(1);var next=Tests.Card(1);
+        prev.Active=next.Active=true;prev.HotButton=1;
+        for(int y=42;y<54;y++)for(int x=48;x<110;x++)prev.Sample[y*160+x]=0x657890;
+        var finish=new Step{Kind="click",Control=prev.Controls[0]};
+        test(!prev.Same(next)&&prev.SameForControl(next,finish),"A uniform highlight clears on the same named button after approval");
+        test(!prev.SameForControl(next,new Step{Kind="click"}),"No hover exception for ungrounded coordinates");
+        next.Sample[2400]=0x657890;
+        test(!prev.SameForControl(next,finish),"A change outside that button invalidates review");
+        next.Sample[2400]=0;next.Captions[0]="Other card";
+        test(!prev.SameForControl(next,finish),"A changed caption invalidates the proposed click");
+        next.Captions[0]=prev.Captions[0];next.Controls[0].Box.Offset(2,3);
+        test(!prev.SameForControl(next,finish),"A shifted button invalidates the proposed click");
+        next.Controls[0].Box=prev.Controls[0].Box;prev.HotButton=0;
+        test(!prev.SameForControl(next,finish),"Color changes without an observed hover still require review");
         test(ActionPolicy.HasLabels(panel),"Small active native panel can use visible labels");
         panel.Active=false;test(!ActionPolicy.HasLabels(panel),"Inactive panel cannot take the fast path");
         panel.Active=true;panel.PartialTree=true;test(!ActionPolicy.HasLabels(panel),"Incomplete UI data needs a fresh visual plan");
@@ -217,6 +343,7 @@ static partial class LiveChecks {
         }catch(Exception ex){ File.AppendAllText(log,ex.ToString());return 1; }
     }
     internal static List<Target> Targets(Target current){
+        if(LaunchLab)return Computer.Launchers().Where(t=>t.Product=="Paint").ToList();
         if(PageOnly)return Computer.Windows().Where(w=>w.Pid==FixtureId&&w.Title=="Skyfall Lab"&&(current==null||current.Handle!=w.Handle)).ToList();
         var list=Computer.Windows().Where(t=>(t.Pid==FixtureId&&t.Title=="Skyfall Lab")||
             (t.Title=="Calculator"&&(t.App=="ApplicationFrameHost"||t.App.StartsWith("Calculator")))).ToList();
