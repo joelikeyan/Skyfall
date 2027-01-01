@@ -3,4 +3,4 @@ plugins {
     id 'org.jetbrains.kotlin.android' version '2.1.20' apply false
     id 'org.jetbrains.kotlin.jvm' version '2.1.20' apply false
 }
-allprojects { version = '0.4.0' }
+allprojects { version = project.name == 'windows' ? '0.6.1' : '0.6.2' }

@@ -3,15 +3,16 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 android {
-    namespace 'io.github.joelikeyan.skyfall'
+    namespace 'app.buddy.assistant'
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
         applicationId 'io.github.joelikeyan.skyfall'
         minSdk 31
         targetSdk 35
-        versionCode 6
-        versionName project.version
+        versionCode 9
+        versionName '0.6.2'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -25,6 +26,7 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    implementation files('voice/vosk-android-0.3.75.aar', 'voice/jna-5.18.1.aar')
     implementation project(':core')
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1'
 }
@@ -59,3 +61,9 @@ def stageNotices = tasks.register('stageNotices', Sync) {
 }
 android.sourceSets.main.assets.srcDir(creditAssets)
 tasks.named('preBuild') { dependsOn stageNotices }
+
+android.sourceSets.main {
+ java.srcDir 'workspace/java'
+ res.srcDir 'workspace/res'
+ assets.srcDir 'workspace/assets'
+}

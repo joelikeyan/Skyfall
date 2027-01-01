@@ -12,7 +12,7 @@ import android.view.WindowManager.LayoutParams as LP
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
-import io.github.joelikeyan.skyfall.R
+import app.buddy.assistant.R
 import java.util.Locale
 import kotlin.math.*
 import kotlinx.coroutines.*

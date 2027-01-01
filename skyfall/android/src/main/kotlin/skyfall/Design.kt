@@ -7,7 +7,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import io.github.joelikeyan.skyfall.R
+import app.buddy.assistant.R
 import kotlin.math.*
 
 val night = Color.rgb(9, 14, 35)

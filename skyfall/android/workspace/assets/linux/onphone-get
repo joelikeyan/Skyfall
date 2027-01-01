@@ -1,0 +1,75 @@
+#!/bin/bash
+# Models on this phone (Buddy's OnPhone) and Parakeet's speech to text: fetches llama.cpp's engine, the models,
+# sherpa-onnx's libraries and the speech model, each checked against its SHA-256.
+#   onphone-get engine <url> <sha256>              llama.cpp's official Android build → $D/tmp/engine.tgz, which
+#                                                  Buddy takes out of its Linux and unpacks (OnPhone.takeEngine)
+#   onphone-get model <url> <sha256> <file> [<bytes>]   a model → $D/models/<file>; with bytes it is one the user added
+#                                                  by a link: over https alone, and no more than that many
+#   onphone-get stt-lib <url> <sha256> <version>   sherpa-onnx's Android libraries → $D/stt/lib (+ VERSION)
+#   onphone-get stt-model <url> <sha256> <file>    a file of the speech model → $D/stt/model/<file>
+# A download that stopped goes on where it left off. Prints the reason on failure. Every download goes to an absolute
+# path (Buddy's Cancel finds each one's curl by it) and has an error file of its own.
+set -u
+D=${ONPHONE_DIR:-/root/.buddy/onphone} # (ONPHONE_DIR: for tests only)
+mkdir -p "$D/models" "$D/tmp"
+
+fetch() { # url sha256 target [bytes]
+  # a partial download of another file (an older engine or model) isn't resumed: it would never match
+  if [ -e "$3" ] && [ "$(cat "$3.sha" 2>/dev/null)" != "$2" ]; then rm -f "$3"; fi
+  echo "$2" > "$3.sha"
+  # (curl's limit is for one run only, so what is here already is taken off it; with nothing left, the checksum decides)
+  local left=${4:-} code=0
+  if [ -n "$left" ]; then left=$((left - $(stat -c %s "$3" 2>/dev/null || echo 0))); fi
+  # (-sS: errors only, no progress numbers that a check for "416" could match; --connect-timeout: a site that is blocked
+  # says nothing, and without it that took minutes for each try)
+  if [ "${left:-1}" -gt 0 ]; then
+    curl -sSfL --retry 3 --retry-delay 2 --connect-timeout 20 ${left:+--proto =https --proto-redir =https --max-redirs 5 --max-filesize "$left"} \
+      -C - -o "$3" "$1" 2>"$3.err" \
+      || { code=$?; [ -s "$3" ] && grep -q "error: 416" "$3.err"; } \
+      || { echo "Download failed: $(tail -c 300 "$3.err")"; rm -f "$3.err"
+           [ "$code" != 63 ] || rm -f "$3" "$3.sha" # (bigger than it was said to be: it can never match)
+           return 1; }
+    rm -f "$3.err"
+  fi
+  if ! echo "$2  $3" | sha256sum -c - >/dev/null 2>&1; then
+    rm -f "$3" "$3.sha"
+    echo "The download didn't match its checksum. Try again."
+    return 1
+  fi
+  rm -f "$3.sha"
+}
+
+case "${1:-}" in
+  engine)
+    fetch "$2" "$3" "$D/tmp/engine.tgz" || exit 1
+    echo "OK"
+    ;;
+  model)
+    # (.bme: Qwen4's expert file for Buddy's own engine)
+    [[ "${4:-}" =~ ^[A-Za-z0-9._-]+\.(gguf|bme)$ ]] || { echo "Bad file name."; exit 2; }
+    [[ "${5:-}" =~ ^[0-9]*$ ]] || { echo "Bad size."; exit 2; }
+    fetch "$2" "$3" "$D/models/$4.part" "${5:-}" || exit 1
+    mv "$D/models/$4.part" "$D/models/$4" && echo "OK"
+    ;;
+  stt-lib) # only the two libraries Buddy's speech helper loads: the C API and ONNX Runtime
+    [[ "${4:-}" =~ ^[0-9.]+$ ]] || { echo "Bad version."; exit 2; }
+    mkdir -p "$D/stt/tmp" && cd "$D/stt/tmp" || exit 1
+    fetch "$2" "$3" "$D/stt/tmp/sherpa.tar.bz2" || exit 1
+    rm -rf x new && mkdir -p x new
+    tar xjf sherpa.tar.bz2 -C x ./jniLibs/arm64-v8a/libsherpa-onnx-c-api.so ./jniLibs/arm64-v8a/libonnxruntime.so \
+      || { rm -rf x new; echo "Couldn't unpack sherpa-onnx."; exit 1; }
+    cp x/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so x/jniLibs/arm64-v8a/libonnxruntime.so new/ && chmod 644 new/*.so \
+      || { rm -rf x new; echo "Couldn't copy sherpa-onnx's libraries."; exit 1; }
+    echo "$4" > new/VERSION
+    rm -rf "$D/stt/lib" && mv new "$D/stt/lib" || { echo "Couldn't put sherpa-onnx in place."; exit 1; }
+    rm -rf x sherpa.tar.bz2
+    echo "OK"
+    ;;
+  stt-model)
+    [[ "${4:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.(onnx|txt)$ ]] || { echo "Bad file name."; exit 2; }
+    mkdir -p "$D/stt/model"
+    fetch "$2" "$3" "$D/stt/model/$4.part" || exit 1
+    mv "$D/stt/model/$4.part" "$D/stt/model/$4" && echo "OK"
+    ;;
+  *) echo "usage: onphone-get engine|model|stt-lib|stt-model ..." >&2; exit 2 ;;
+esac

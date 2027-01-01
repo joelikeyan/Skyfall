@@ -33,6 +33,7 @@ data class Options(
     val pace: Pace = Pace.NORMAL,
     val speak: Boolean = false,
     val engine: Engine = Engine.OLLAMA,
+    val windowsOllama: Boolean = false,
 ) {
     val displayName
         get() = if (engine == Engine.OLLAMA) model else engine.title

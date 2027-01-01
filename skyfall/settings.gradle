@@ -19,4 +19,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = 'Skyfall'
-include ':core', ':android', ':windows'
+include ':core', ':android'
+// The separate Android source archive excludes the legacy Kotlin desktop module.
+if (file('windows/build.gradle').isFile()) include ':windows'

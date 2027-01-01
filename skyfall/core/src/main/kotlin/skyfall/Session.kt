@@ -75,6 +75,7 @@ class Session(
     fun configure(settings: Options) {
         settings.validate()
         val changed =
+            settings.windowsOllama != options.windowsOllama ||
             settings.model != options.model ||
                 settings.engine != options.engine ||
                 settings.engine.cli != null
