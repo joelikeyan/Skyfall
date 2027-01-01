@@ -111,7 +111,13 @@ class Ollama(private val port: Int = 11434) : Brain {
         }
     }
 
-    private suspend fun post(options: Options, path: String, body: Any): JsonObject =
+    suspend fun reply(options: Options, past: List<Exchange>, prompt: String, progress: (String) -> Unit): String {
+        val data = Dialogue.payload(options, past, prompt)
+        connect(options) // Reject remote aliases before sending any user content.
+        return post(options, "chat", data, progress).get("answer").asString
+    }
+
+    private suspend fun post(options: Options, path: String, body: Any, stream: ((String) -> Unit)? = null): JsonObject =
         withContext(Dispatchers.IO) {
             val host = if (options.windowsOllama) "172.18.112.1" else "127.0.0.1"
             val http =
@@ -140,6 +146,13 @@ class Ollama(private val port: Int = 11434) : Brain {
                         404 -> throw Notice("Model missing. Pull the selected model in Ollama.")
                         else -> throw Notice("Local Ollama returned HTTP $code.")
                     }
+                    if (stream != null) {
+                        val result = http.inputStream.bufferedReader().use { input ->
+                            Dialogue.read(input) { if (cont.isActive) stream(it) }
+                        }
+                        cont.resume(result)
+                        return@suspendCancellableCoroutine
+                    }
                     val response =
                         http.inputStream.bufferedReader().use { input ->
                             val buf = CharArray(4096)
@@ -156,7 +169,8 @@ class Ollama(private val port: Int = 11434) : Brain {
                     cont.resume(JsonParser.parseString(response).asJsonObject)
                 } catch (_: IOException) {
                     cont.resumeWithException(
-                        Notice("Ollama unreachable. Check localhost and the USB link.")
+                        Notice(if (options.windowsOllama) "Cannot reach Windows Ollama at 172.18.112.1:11434. Check your WSA connection."
+                               else "Cannot reach local Ollama at 127.0.0.1:11434. Check the server.")
                     )
                 } catch (e: Exception) {
                     cont.resumeWithException(e)

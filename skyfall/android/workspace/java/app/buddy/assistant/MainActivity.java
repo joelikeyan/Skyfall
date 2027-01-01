@@ -415,7 +415,8 @@ public class MainActivity extends Screen implements ChatHub.Listener, Account.Li
     private String localMessage = "";
     private void skyfallHeader() {
         ImageView lake = new ImageView(this);
-        lake.setImageResource(R.drawable.meteor_lake);
+        lake.setImageResource(R.drawable.skyfall_banner);
+        lake.setContentDescription("Skyfall");
         lake.setScaleType(ImageView.ScaleType.CENTER_CROP);
         lake.setBackground(new android.graphics.drawable.GradientDrawable() {{
             setCornerRadius(dp(MainActivity.this, 20));
@@ -426,6 +427,12 @@ public class MainActivity extends Screen implements ChatHub.Listener, Account.Li
         lp.height = dp(this, 145);
         lp.topMargin = dp(this, 14);
         list.addView(lake, lp);
+        // Local text chat works before any coding agent is installed.
+        android.widget.Button quick = button(this, "Local chat  ·  Ollama", true);
+        quick.setOnClickListener(v -> go(DirectActivity.class));
+        LinearLayout.LayoutParams qp = inset(this);
+        qp.topMargin = dp(this, 12);
+        list.addView(quick, qp);
         Account agent = Account.OPENCODE;
         if (!"opencode".equals(Prefs.backend(this)) || SetupState.signedIn(this,"opencode")
                 && !Prefs.agentDefault(this,"opencode").isEmpty()) return;
@@ -450,7 +457,7 @@ public class MainActivity extends Screen implements ChatHub.Listener, Account.Li
         render();
         new Thread(() -> {
             try {
-                String model = "skyfall-qwen3vl-iq4:latest";
+                String model = skyfall.Draft.MODEL;
                 String url = "http://172.18.112.1:11434/v1";
                 org.json.JSONArray models = Providers.list("", "", url);
                 boolean found = false;

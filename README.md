@@ -2,17 +2,28 @@
 
 [![Skyfall over a moonlit lake during a meteor shower](skyfall/windows-native/meteor_shower.png)](skyfall/windows-native/)
 
-## Current projects
+Skyfall is a local assistant for Windows and Android. The two apps build independently and can use the same Ollama model. They exchange plain text drafts when you choose to share them. Screens, chat histories and approvals stay with each app.
 
-**[Windows 0.8.0](skyfall/windows-native/)** is the standalone desktop assistant. Ask in plain language, by voice or text, to work in a Windows app. Skyfall reads the selected window, asks a local model for the next step, uses Windows input and checks the result. A blue and violet border shows an active task. Amber means a step needs review. Move the mouse while the border is blue or press the stop shortcut displayed on screen to take over.
+## [Windows 0.9.0](skyfall/windows-native/README.md)
 
-Build with PowerShell from `skyfall/windows-native` using `.\Build.ps1`, then start `.\Skyfall.exe`. With Computer open, press **Ctrl + Alt + Space** in the target app to preview it. Choose a local Ollama vision model. [Windows setup](skyfall/windows-native/README.md) · [Control preview](skyfall/windows-native/docs/Glow.png) · [Verification](skyfall/windows-native/TESTING.md)
+![Skyfall floating bar](skyfall/windows-native/docs/Bar.png)
 
-**[Android 0.6.1 preview](ANDROID-0.6.md)** opens a chat and coding workspace adapted from Buddy. It builds independently with Gradle. Windows and Android use separate controls and settings. They can use the same local Ollama model on a reachable server. Text requests can be copied between devices manually. Chats, screenshots and action approvals do not sync.
+Speak or type a task in **Computer**. Skyfall can open a supported app, operate the mouse and keyboard, and check the result as it goes. **Ctrl + Alt + Space** previews the active window. The blue and violet border shows active control. Amber pauses for review. Move the pointer during active control or press the displayed stop shortcut to take over.
 
-The Android source and the Windows desktop source build separately. The earlier Kotlin desktop module remains in `skyfall/windows`.
+- **Guide** answers questions about a selected window and can point to a visible control. **Watch** waits for a specific visible change without sending input.
+- **Chat** supports follow-up conversation, still images and optional offline voice. **Code** proposes edits to one file using up to five related files, with direct Ollama or local OpenCode.
+- Expand **Workspace** for the editor and conversation list. Return with **Floating bar**. The compact bar, context, settings, planner and log share one session.
 
-## Earlier 0.4.0 tools and instructions
+From `skyfall/windows-native`, build with `.\Build.ps1` and start `.\Skyfall.exe`. The [setup guide](skyfall/windows-native/README.md) covers local Qwen, the optional English voice pack and stop controls. See [verification](skyfall/windows-native/TESTING.md) for measured behavior and limits.
+
+## [Android 0.6.2 preview](ANDROID-0.6.md)
+
+Start **Local chat · Ollama** from Chats to ask questions before installing any coding tools. The separate Buddy-derived workspace offers coding agents and Android tools. Direct chat uses a reachable local model server. It has no phone control or shell tools. The Windows app runs independently of WSA, Android, USB and ADB.
+
+The native Windows project is in `skyfall/windows-native/`. The Android and shared Kotlin projects are in `skyfall/android/` and `skyfall/core/`. The earlier Kotlin desktop project is preserved in `skyfall/windows/`.
+
+<details>
+<summary>Earlier 0.4.0 tools and instructions</summary>
 
 The guide below describes the original ink interface. Use the setup links above for the current projects.
 
@@ -52,3 +63,5 @@ Use **Stop** to cancel a task. The [setup guide](skyfall/README.md) covers permi
 ## Project files
 
 [Android app](skyfall/android/) · [Windows app](skyfall/windows/) · [Shared Kotlin code](skyfall/core/) · [Logo and icons](skyfall/brand/) · [MIT license](LICENSE) · [Third-party notices](skyfall/NOTICE.md)
+
+</details>

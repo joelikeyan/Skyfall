@@ -27,7 +27,15 @@ public final class ShareActivity extends Screen {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         hub = ChatHub.get(this);
+        // Plain-text handoffs can be reviewed even before setting up a coding agent.
+        String draft = Intent.ACTION_SEND.equals(getIntent().getAction())
+                && getIntent().getType() != null && getIntent().getType().startsWith("text/")
+                && !getIntent().hasExtra(Intent.EXTRA_STREAM) ? text(getIntent()) : "";
         if (!SetupState.signedIn(this, Prefs.backend(this))) { // not set up yet: the main screen leads the way
+            if (skyfall.Draft.valid(draft)) {
+                openDirect(draft);
+                return;
+            }
             startActivity(new Intent(this, MainActivity.class));
             finish();
             return;
@@ -54,6 +62,11 @@ public final class ShareActivity extends Screen {
         setContentView(root);
 
         // a new chat with the default agent, then the recent chats, then a new one with any other agent that's signed in
+        if (skyfall.Draft.valid(draft)) {
+            android.widget.Button direct = button(this, "Review in local chat", true);
+            direct.setOnClickListener(v -> openDirect(draft));
+            c.addView(direct, full());
+        }
         String def = Prefs.backend(this);
         c.addView(heading(R.string.main_new_chat));
         c.addView(choice(def, Account.of(def).name(), null), full());
@@ -73,6 +86,11 @@ public final class ShareActivity extends Screen {
             first = false;
             c.addView(choice(acc.agent, acc.name(), null), full());
         }
+    }
+
+    private void openDirect(String text) {
+        startActivity(new Intent(this, DirectActivity.class).putExtra("draft", text));
+        finish();
     }
 
     /** A section's label, in line with the rows (the page has its own margin). */

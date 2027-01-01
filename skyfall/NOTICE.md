@@ -1,6 +1,8 @@
 # Skyfall notices
 
-Skyfall Android 0.6.1 integrates an adapted Android workspace from [Buddy 3.1.1](https://github.com/ghorbelhamdi/buddy-android/tree/18731f63598cdef629fd02f7fc4c6453637a2c76) by Hamdi Ghorbel and contributors, under Apache-2.0. See android/workspace/assets/Buddy-LICENSE.txt. Changes include Skyfall branding and resources, app identity, launcher, local service ports, appearance, default Ollama preset, API 35 notifications, a local English dictation path and experimental x86_64 support. Internal protocol names and Java classes retain upstream identifiers. This is an independent build.
+The independent native Windows app uses WPF, local Ollama and the Skyfall artwork. Its optional English speech bundle uses Vosk. See SPEECH-NOTICES.md in the Windows source. The Temurin and Kotlin desktop notes below concern the earlier Gradle desktop project.
+
+Skyfall Android 0.6.2 integrates an adapted Android workspace from [Buddy 3.1.1](https://github.com/ghorbelhamdi/buddy-android/tree/18731f63598cdef629fd02f7fc4c6453637a2c76) by Hamdi Ghorbel and contributors, under Apache-2.0. See android/workspace/assets/Buddy-LICENSE.txt. Changes include Skyfall branding and resources, app identity, launcher, local service ports, appearance, default Ollama preset, API 35 notifications, a local English dictation path, direct chat, draft sharing and experimental x86_64 support. Internal protocol names and Java classes retain upstream identifiers. This is an independent build.
 
 The local ARM64 prototype used three helper libraries from Buddy 3.1.0. This repository includes the corresponding 3.1.1 source under android/workspace/native for rebuilding the terminal, OpenCL compatibility and speech helpers. The optional Buddy Engine is excluded. Material Symbols are Apache-2.0. See android/workspace/assets/fonts and android/workspace/assets/third_party for the Geist, JLaTeXMath, sherpa-onnx and other upstream notices.
 
